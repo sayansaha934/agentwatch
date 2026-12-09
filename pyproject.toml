@@ -69,7 +69,7 @@ ignore = []
 
 [tool.ruff.lint.per-file-ignores]
 # The hook path works on path strings with os.path: agents send strings, and the hook runs on every tool call.
-"src/agentwatch/{core,adapters,hook}/**" = ["PTH"]
+"src/agentwatch/{core,adapters,hook,daemon}/**" = ["PTH"]
 # Tests use /tmp paths as sample strings in agent commands; nothing is written there.
 "tests/**" = ["S101", "S105", "S106", "S108", "S603", "PTH"]
 

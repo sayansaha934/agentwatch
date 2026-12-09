@@ -109,3 +109,88 @@ def test_concurrent_hooks_lose_and_split_no_lines(tmp_path: Path) -> None:
     for w in range(workers):
         mine = [p for p in paths if p.startswith(f"/w{w}/")]
         assert mine == [f"/w{w}/f{n}" for n in range(per_worker)]
+
+
+# read_from: what the daemon uses to send only lines it hasn't sent yet.
+
+
+def _paths(events: list[Event]) -> list[str]:
+    return [e.path for e in events]
+
+
+def test_read_from_the_start_returns_everything_then_nothing(tmp_path: Path) -> None:
+    eventlog.append([_event(1), _event(2)], str(tmp_path))
+    events, position = eventlog.read_from(None, str(tmp_path))
+    assert _paths(events) == [_event(1).path, _event(2).path]
+    events, position = eventlog.read_from(position, str(tmp_path))
+    assert events == []
+    eventlog.append([_event(3)], str(tmp_path))
+    events, _ = eventlog.read_from(position, str(tmp_path))
+    assert _paths(events) == [_event(3).path]
+
+
+def test_read_from_an_empty_folder(tmp_path: Path) -> None:
+    assert eventlog.read_from(None, str(tmp_path / "missing")) == ([], None)
+
+
+def test_read_from_respects_the_limit_and_resumes(tmp_path: Path) -> None:
+    eventlog.append([_event(n) for n in range(5)], str(tmp_path))
+    first, position = eventlog.read_from(None, str(tmp_path), limit=2)
+    second, position = eventlog.read_from(position, str(tmp_path), limit=2)
+    third, position = eventlog.read_from(position, str(tmp_path), limit=2)
+    assert _paths(first + second + third) == [_event(n).path for n in range(5)]
+    assert eventlog.read_from(position, str(tmp_path))[0] == []
+
+
+def test_read_from_finishes_a_rotated_file_then_reads_the_new_one(tmp_path: Path) -> None:
+    line = len(_event(0).to_json_line()) + 1
+    eventlog.append([_event(0), _event(1)], str(tmp_path), max_bytes=line * 3)
+    _, position = eventlog.read_from(None, str(tmp_path), limit=1)  # read only event 0
+    eventlog.append([_event(2)], str(tmp_path), max_bytes=line * 3)  # fits: 3 lines
+    eventlog.append([_event(3)], str(tmp_path), max_bytes=line * 3)  # rotates first
+    events, _ = eventlog.read_from(position, str(tmp_path))
+    assert _paths(events) == [_event(n).path for n in (1, 2, 3)]
+
+
+def test_read_from_a_rotated_out_position_starts_at_the_oldest_file(tmp_path: Path) -> None:
+    line = len(_event(0).to_json_line()) + 1
+    eventlog.append([_event(0)], str(tmp_path), max_bytes=line, keep=1)
+    _, position = eventlog.read_from(None, str(tmp_path))
+    for n in (1, 2, 3):  # each append rotates; keep=1 drops the file the position pointed at
+        eventlog.append([_event(n)], str(tmp_path), max_bytes=line, keep=1)
+    events, _ = eventlog.read_from(position, str(tmp_path))
+    assert _paths(events) == [_event(2).path, _event(3).path]
+
+
+def test_read_from_leaves_a_half_written_line_for_next_time(tmp_path: Path) -> None:
+    eventlog.append([_event(1)], str(tmp_path))
+    full = _event(2).to_json_line() + "\n"
+    with (tmp_path / eventlog.LOG_NAME).open("a") as fh:
+        fh.write(full[:20])
+    events, position = eventlog.read_from(None, str(tmp_path))
+    assert _paths(events) == [_event(1).path]
+    with (tmp_path / eventlog.LOG_NAME).open("a") as fh:
+        fh.write(full[20:])
+    events, _ = eventlog.read_from(position, str(tmp_path))
+    assert _paths(events) == [_event(2).path]
+
+
+def test_read_from_skips_damaged_lines_but_moves_past_them(tmp_path: Path) -> None:
+    eventlog.append([_event(1)], str(tmp_path))
+    with (tmp_path / eventlog.LOG_NAME).open("a") as fh:
+        fh.write("not json\n")
+    eventlog.append([_event(2)], str(tmp_path))
+    events, position = eventlog.read_from(None, str(tmp_path))
+    assert _paths(events) == [_event(1).path, _event(2).path]
+    assert eventlog.read_from(position, str(tmp_path))[0] == []
+
+
+def test_position_round_trips_through_its_file(tmp_path: Path) -> None:
+    eventlog.append([_event(1)], str(tmp_path))
+    _, position = eventlog.read_from(None, str(tmp_path))
+    assert position is not None
+    eventlog.save_position(position, str(tmp_path / "ship.position"))
+    assert eventlog.load_position(str(tmp_path / "ship.position")) == position
+    assert eventlog.load_position(str(tmp_path / "missing")) is None
+    (tmp_path / "bad").write_text("garbage")
+    assert eventlog.load_position(str(tmp_path / "bad")) is None
