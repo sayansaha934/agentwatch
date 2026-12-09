@@ -1,0 +1,59 @@
+# AgentWatch default policy.
+#
+# Rules are checked top to bottom; the first rule that matches the action and path decides.
+# Starts in monitor mode: decisions are logged but nothing is blocked.
+# Switch `mode` to `enforce` once the event log shows the rules behave as intended.
+#
+# Path patterns:
+#   ~ or ${HOME}   the user's home folder
+#   ${PROJECT}     git root of the folder the agent runs in (or that folder if no git repo)
+#   *              any characters inside one folder name
+#   **             any number of folders; /x/** also matches /x itself
+#   **/name        name anywhere on disk
+
+format: 1
+mode: monitor
+default: allow
+
+rules:
+  - id: protect-ssh
+    description: SSH keys and config
+    actions: [read, write, delete]
+    paths: ["~/.ssh/**"]
+    decision: deny
+    message: SSH keys are off limits to coding agents.
+
+  - id: protect-cloud-credentials
+    description: Cloud and cluster credentials
+    actions: [read, write, delete]
+    paths:
+      - "~/.aws/**"
+      - "~/.azure/**"
+      - "~/.config/gcloud/**"
+      - "~/.kube/**"
+    decision: deny
+    message: Cloud credentials are off limits to coding agents.
+
+  - id: protect-other-credentials
+    description: GPG keys, Docker registry auth and stored git or HTTP passwords
+    actions: [read, write, delete]
+    paths:
+      - "~/.gnupg/**"
+      - "~/.docker/config.json"
+      - "~/.netrc"
+      - "~/.git-credentials"
+    decision: deny
+    message: Stored credentials are off limits to coding agents.
+
+  - id: allow-env-examples
+    description: Example env files hold no secrets and are part of the project
+    actions: [read, write]
+    paths: ["**/.env.example", "**/.env.sample", "**/.env.template"]
+    decision: allow
+
+  - id: protect-env-files
+    description: Environment files usually hold API keys and passwords
+    actions: [read, write, delete]
+    paths: ["**/.env", "**/.env.*"]
+    decision: deny
+    message: Environment files can hold secrets. Ask the user to share the values the agent needs.

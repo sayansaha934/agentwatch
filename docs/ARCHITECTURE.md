@@ -23,6 +23,7 @@ AgentWatch has three runtime parts. All of them ship in one Python package.
 |---|---|---|
 | `agentwatch.core` | Event schema, policy compiler output format, evaluator | Standard library only |
 | `agentwatch.hook` | Hook entry point, one process per tool call | Standard library, `core` |
+| `agentwatch.policyfile` | Validate the YAML policy people edit and compile it to JSON for the hook | pydantic, PyYAML, `core` |
 | `agentwatch.adapters` | Map each agent's hook payload to events, and decisions back to the agent's format | `core` |
 | `agentwatch.daemon` | Policy sync, event shipping, heartbeats | Anything in the base install |
 | `agentwatch.update` | Download, verify, switch version, roll back | Anything in the base install |
