@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Policies · AgentWatch{% endblock %}
+{% block content %}
+<h1>Policy versions</h1>
+<p><a href="/policies/new">Edit policy</a></p>
+{% if versions %}
+<table>
+  <thead><tr><th>Version</th><th>Saved</th><th>Author</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for p in versions %}
+    <tr>
+      <td><a href="/policies/{{ p.version }}">v{{ p.version }}</a>{% if loop.first %} <span class="muted">(current)</span>{% endif %}</td>
+      <td>{{ p.created_at | utc }}</td>
+      <td>{{ p.author }}</td>
+      <td>{{ p.note }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No policy saved yet. Laptops keep their built-in protection until the first version is saved.</p>
+{% endif %}
+{% endblock %}

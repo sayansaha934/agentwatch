@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AgentWatch{% endblock %}</title>
+<style>
+  :root { color-scheme: light dark; --muted: #6b7280; --line: #d1d5db; --bad: #b91c1c; --good: #15803d; }
+  body { font: 15px/1.5 system-ui, -apple-system, sans-serif; margin: 0; }
+  header { display: flex; gap: 1.5rem; align-items: center; padding: .75rem 1.5rem; border-bottom: 1px solid var(--line); }
+  header strong { margin-right: auto; }
+  header form { margin: 0; }
+  main { max-width: 64rem; margin: 1.5rem auto; padding: 0 1.5rem; }
+  a { color: inherit; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; }
+  textarea { width: 100%; min-height: 28rem; font: 13px/1.45 ui-monospace, Menlo, monospace; box-sizing: border-box; }
+  input[type=text], input[type=password] { width: 100%; max-width: 32rem; padding: .35rem; box-sizing: border-box; }
+  pre { font: 13px/1.45 ui-monospace, Menlo, monospace; padding: 1rem; border: 1px solid var(--line); overflow-x: auto; }
+  .muted { color: var(--muted); }
+  .errors { color: var(--bad); border: 1px solid var(--bad); padding: .5rem 1rem; }
+  .ok { color: var(--good); }
+  .actions { display: flex; gap: .75rem; margin-top: .75rem; }
+  button { padding: .4rem 1rem; }
+</style>
+</head>
+<body>
+<header>
+  <strong>AgentWatch</strong>
+  {% if admin %}
+  <a href="/policies">Policies</a>
+  <span class="muted">{{ admin.username }}</span>
+  <form method="post" action="/logout"><button type="submit">Log out</button></form>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>
