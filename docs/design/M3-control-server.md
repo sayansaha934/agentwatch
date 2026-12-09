@@ -81,7 +81,7 @@ Agreed on 2026-12-10:
 
 - `agentwatch server run --db PATH [--host] [--port] [--allow-http]`: runs migrations, then serves the API and pages. SQLite in WAL mode.
 - `agentwatch server admin create <username>`: asks for a password.
-- `agentwatch server enroll-secret [--rotate]`: prints the enrollment secret, creating it the first time. Rotating it stops new enrollments with the old one; enrolled laptops keep working.
+- `agentwatch server enroll-secret [--rotate]`: creates the enrollment secret and prints it once; only its hash is stored, so it can't be shown again. `--rotate` makes a new one, which stops new enrollments with the old one; enrolled laptops keep working.
 
 ### Database
 
@@ -113,7 +113,7 @@ The server sets each event's device from the key, not from the event.
 
 ### Laptop
 
-- `agentwatch enroll --server URL --secret S [--allow-http]` (root): enrolls, writes `device.json` (mode 0600), and sets the state folder to mode 1777.
+- `agentwatch enroll --server URL [--allow-http]` (root): asks for the secret, or reads `AGENTWATCH_ENROLL_SECRET`, so it stays out of the process list. Enrolls, writes `device.json` (mode 0600), and sets the state folder to mode 1777.
 - `agentwatch daemon` (root, foreground):
   - Every 30 seconds it fetches the policy, writing `policy.compiled.json` (root, 0644) through a temporary file and rename.
   - Every 5 seconds it sends new log lines from its saved position.
