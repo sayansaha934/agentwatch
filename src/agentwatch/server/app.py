@@ -7,7 +7,7 @@ URL-encoded, so they are parsed with the standard library rather than adding
 
 import secrets
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from importlib import resources
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session as DbSession
 from agentwatch.policyfile import PolicyFileError, default_policy_text, parse_policy_text
 from agentwatch.server.api import router as api_router
 from agentwatch.server.db import check_admin_password, hash_token, save_policy
-from agentwatch.server.models import Admin, Policy, Session, utcnow
+from agentwatch.server.models import Admin, Device, Event, Policy, Session, utcnow
 
 SESSION_COOKIE = "agentwatch_session"
 SESSION_LIFETIME = timedelta(hours=12)
@@ -35,6 +35,35 @@ class LoginRequiredError(Exception):
 
 def _utc(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+SEARCH_LIMIT = 500
+
+
+def _browser_offset(tz: str) -> timedelta:
+    """The browser's UTC offset, sent as JavaScript's getTimezoneOffset() (minutes, UTC minus local)."""
+    if not tz:
+        return timedelta(0)
+    try:
+        minutes = int(tz)
+    except ValueError:
+        raise ValueError(f"Time zone offset {tz!r} is not a whole number of minutes") from None
+    if abs(minutes) > 14 * 60:
+        raise ValueError(f"Time zone offset {minutes} minutes is out of range")
+    return timedelta(minutes=-minutes)
+
+
+def _local_time(value: str, offset: timedelta) -> datetime | None:
+    """A time typed in the search form (browser local time) as an aware UTC datetime."""
+    if not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{value!r} is not a date and time like 2026-12-10T15:00") from None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone(offset))
+    return moment.astimezone(UTC)
 
 
 def _templates() -> Jinja2Templates:
@@ -209,5 +238,45 @@ def create_app(engine: Engine, *, allow_http: bool) -> FastAPI:
             raise HTTPException(404, "No such policy version")
         latest = db.scalar(select(Policy.version).order_by(Policy.version.desc()).limit(1))
         return page(request, "policy.html", admin=admin, policy=row, is_latest=row.version == latest)
+
+    @app.get("/events", response_class=HTMLResponse)
+    def search_events(  # pyright: ignore[reportUnusedFunction]
+        request: Request,
+        db: Db,
+        admin: CurrentAdmin,
+        user: str = "",
+        start: str = "",
+        end: str = "",
+        tz: str = "",
+    ) -> HTMLResponse:
+        form = {"user": user.strip(), "start": start, "end": end}
+        try:
+            offset = _browser_offset(tz)
+            since, until = _local_time(start, offset), _local_time(end, offset)
+        except ValueError as exc:
+            return page(request, "events.html", 422, admin=admin, form=form, errors=[str(exc)], rows=[])
+        query = select(Event, Device.hostname).join(Device, Device.id == Event.device_id)
+        if form["user"]:
+            query = query.where(Event.user == form["user"])
+        if since is not None:
+            query = query.where(Event.ts >= since)
+        if until is not None:
+            # The form has minute precision: "to 15:30" includes 15:30:59.
+            query = query.where(
+                Event.ts < until + timedelta(minutes=1) if len(end) == 16 else Event.ts <= until
+            )
+        rows = db.execute(query.order_by(Event.ts.desc()).limit(SEARCH_LIMIT)).all()
+        return page(request, "events.html", admin=admin, form=form, rows=rows, limit=SEARCH_LIMIT)
+
+    @app.get("/events/{event_id}", response_class=HTMLResponse)
+    def show_event(request: Request, event_id: str, db: Db, admin: CurrentAdmin) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        row = db.execute(
+            select(Event, Device.hostname)
+            .join(Device, Device.id == Event.device_id)
+            .where(Event.id == event_id)
+        ).first()
+        if row is None:
+            raise HTTPException(404, "No such event")
+        return page(request, "event.html", admin=admin, event=row[0], hostname=row[1])
 
     return app

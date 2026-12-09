@@ -5,11 +5,14 @@ the hook blocks a file, and the daemon ships that event to the server.
 """
 
 import json
+import os
+import pwd
 import socket
 import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -17,7 +20,7 @@ import pytest
 from sqlalchemy import text
 
 from agentwatch.core import eventlog
-from agentwatch.server.db import make_engine, migrate, rotate_enroll_secret, save_policy
+from agentwatch.server.db import create_admin, make_engine, migrate, rotate_enroll_secret, save_policy
 
 CLI = [sys.executable, "-c", "from agentwatch.cli import main; main()"]
 HOOK = [sys.executable, "-c", "from agentwatch.hook.main import main; main()", "claude-code"]
@@ -128,3 +131,21 @@ def test_policy_reaches_the_laptop_and_the_block_reaches_the_server(
         "1",
         "1",
     )
+
+    # S3: the lead finds the block by user and time window, then by the id in the message.
+    create_admin(engine, "lead", "correct horse battery")
+    with httpx.Client(base_url=url, headers={"Origin": url}) as browser:
+        login = browser.post("/login", data={"username": "lead", "password": "correct horse battery"})
+        assert login.status_code == 303
+        now = datetime.now(UTC)
+        window = {
+            "user": pwd.getpwuid(os.getuid()).pw_name,
+            "start": (now - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"),
+            "end": (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"),
+        }
+        found = browser.get("/events", params=window)
+        assert f'href="/events/{event.id}"' in found.text
+        detail = browser.get(f"/events/{event.id}")
+        assert detail.status_code == 200
+        assert str(home / "secrets" / "key") in detail.text
+        assert "Keys are off limits." in detail.text

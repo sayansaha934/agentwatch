@@ -23,6 +23,13 @@
   .ok { color: var(--good); }
   .actions { display: flex; gap: .75rem; margin-top: .75rem; }
   button { padding: .4rem 1rem; }
+  .filters { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; margin-bottom: 1rem; }
+  .filters label { display: flex; flex-direction: column; font-size: 13px; }
+  .filters input { padding: .3rem; }
+  td.path { word-break: break-all; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.5rem; }
+  dt { font-weight: 600; }
+  dd { margin: 0; word-break: break-all; }
 </style>
 </head>
 <body>
@@ -30,6 +37,7 @@
   <strong>AgentWatch</strong>
   {% if admin %}
   <a href="/policies">Policies</a>
+  <a href="/events">Events</a>
   <span class="muted">{{ admin.username }}</span>
   <form method="post" action="/logout"><button type="submit">Log out</button></form>
   {% endif %}
@@ -37,5 +45,12 @@
 <main>
 {% block content %}{% endblock %}
 </main>
+<script>
+  // Show times in the viewer's own time zone; the UTC time stays in the tooltip.
+  for (const t of document.querySelectorAll("time.local")) {
+    t.title = t.textContent;
+    t.textContent = new Date(t.dateTime).toLocaleString();
+  }
+</script>
 </body>
 </html>

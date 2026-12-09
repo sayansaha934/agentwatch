@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Event {{ event.id }} · AgentWatch{% endblock %}
+{% block content %}
+<h1>Event {{ event.id }}</h1>
+<dl>
+  <dt>Time</dt><dd><time class="local" datetime="{{ event.ts.isoformat() }}">{{ event.ts | utc }}</time> ({{ event.ts | utc }})</dd>
+  <dt>Received</dt><dd>{{ event.received_at | utc }}</dd>
+  <dt>Decision</dt><dd>{{ event.decision }}{% if not event.enforced %} (not enforced){% endif %}</dd>
+  <dt>Mode</dt><dd>{{ event.mode }}</dd>
+  <dt>Rule</dt><dd>{{ event.rule_id or "none (default)" }}</dd>
+  <dt>Policy version</dt><dd>{{ event.policy_revision }}</dd>
+  <dt>Message</dt><dd>{{ event.message }}</dd>
+  <dt>User</dt><dd>{{ event.user }}</dd>
+  <dt>Laptop</dt><dd>{{ hostname }} <span class="muted">({{ event.device_id }})</span></dd>
+  <dt>Agent</dt><dd>{{ event.agent }} {{ event.agent_version }}</dd>
+  <dt>Tool</dt><dd>{{ event.tool }}</dd>
+  <dt>Action</dt><dd>{{ event.action }}</dd>
+  <dt>Path</dt><dd>{{ event.path }}</dd>
+  <dt>Working folder</dt><dd>{{ event.cwd }}</dd>
+  <dt>Command</dt><dd>{% if event.command %}<code>{{ event.command }}</code>{% endif %}</dd>
+  <dt>Agent session</dt><dd>{{ event.session_id }}</dd>
+</dl>
+<p><a href="/events?user={{ event.user | urlencode }}">More events for {{ event.user }}</a></p>
+{% endblock %}

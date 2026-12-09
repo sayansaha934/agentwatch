@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Events · AgentWatch{% endblock %}
+{% block content %}
+<h1>Events</h1>
+<form class="filters" method="get" action="/events">
+  <label>User <input type="text" name="user" value="{{ form.user }}" placeholder="any"></label>
+  <label>From <input type="datetime-local" name="start" value="{{ form.start }}"></label>
+  <label>To <input type="datetime-local" name="end" value="{{ form.end }}"></label>
+  <input type="hidden" name="tz" id="tz" value="">
+  <button type="submit">Search</button>
+</form>
+<script>document.getElementById("tz").value = new Date().getTimezoneOffset();</script>
+{% if errors %}
+<div class="errors">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>
+{% elif rows %}
+<p class="muted">Showing the newest {{ rows | length }}{% if rows | length >= limit %} (newest {{ limit }} only; narrow the time window to see older ones){% endif %}. Times are in your time zone.</p>
+<table>
+  <thead><tr><th>Time</th><th>User</th><th>Laptop</th><th>Decision</th><th>Rule</th><th>Tool</th><th>Path</th><th>Event</th></tr></thead>
+  <tbody>
+  {% for event, hostname in rows %}
+    <tr>
+      <td><time class="local" datetime="{{ event.ts.isoformat() }}">{{ event.ts | utc }}</time></td>
+      <td>{{ event.user }}</td>
+      <td>{{ hostname }}</td>
+      <td>{{ event.decision }}{% if not event.enforced %} <span class="muted">(monitor)</span>{% endif %}</td>
+      <td>{{ event.rule_id or "" }}</td>
+      <td>{{ event.tool }}</td>
+      <td class="path">{{ event.path }}</td>
+      <td><a href="/events/{{ event.id }}">{{ event.id }}</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No events match.</p>
+{% endif %}
+{% endblock %}
