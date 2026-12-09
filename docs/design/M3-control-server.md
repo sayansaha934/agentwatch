@@ -65,14 +65,14 @@ Answered by the developer on 2026-12-10:
 4. The laptop daemon is part of this work.
 5. This design doc lives in the repo and merges before the code.
 
-Taken from the recommendations, open for review in this PR:
+Reviewed by the developer on 2026-12-10:
 
-6. HTTPS is required between laptop and server. The server listens on plain HTTP behind a TLS proxy (docs show Caddy). The daemon refuses `http://` URLs unless the host is `localhost` or `127.0.0.1`, or `--insecure` is passed.
-7. Policy sync polls every 30 seconds with `If-None-Match`; the server answers 304 when nothing changed.
-8. Events ship at least once: the daemon keeps a saved log position, sends batches of up to 500, and the server ignores ids it already has.
-9. Policy versions are never edited or deleted. A later rollback feature saves an old version as a new one.
-10. All events ship, allowed ones included, so a later preview feature has data.
-11. The daemon runs as root and writes `policy.compiled.json` root-owned with mode 0644, so developers can read but not edit their own policy.
+6. HTTPS is recommended, not required, so a first server can run from the README alone without a certificate. Plain HTTP works only when asked for with `--allow-http`, on both `agentwatch server run` and `agentwatch enroll` (the daemon reads the choice from `device.json`). Each start with that flag prints a warning that device keys and events travel unencrypted. The README shows how to put the server behind a TLS proxy (Caddy). Recorded in [NOTES.md](../../NOTES.md).
+7. Policy sync polls every 30 seconds with `If-None-Match`; the server answers 304 when nothing changed. Approved.
+8. Events ship at least once: the daemon keeps a saved log position, sends batches of up to 500, and the server ignores ids it already has. Approved.
+9. Policy versions are never edited or deleted. A later rollback feature saves an old version as a new one. Approved; this is what makes a later investigation possible.
+10. All events ship, allowed ones included. Approved for a fleet of about 20 laptops; the volume estimate is in [NOTES.md](../../NOTES.md).
+11. The daemon runs as root and writes `policy.compiled.json` root-owned with mode 0644. Approved on condition that the hook, running as the developer, can still read it. The state folder must also have the sticky bit (mode 1777, like `/tmp`): the hook needs to create its log there, and without the sticky bit anyone who can write the folder can replace a root-owned file in it. With the sticky bit only the file's owner or root can rename or delete it. `scripts/check-policy-permissions.sh` checks both on a real Mac; see "Laptop side".
 
 ## Design
 
@@ -125,7 +125,18 @@ The server sets `device_id` on each event from the key and ignores any `device_i
 
 ### Laptop side
 
-`agentwatch enroll --server URL --token T` (run as root) calls `/enroll` and writes `device.json` (server URL, device id, device key) in the state folder, mode 0600, owned by root.
+`agentwatch enroll --server URL --token T [--allow-http]` (run as root) calls `/enroll` and writes `device.json` (server URL, device id, device key, whether HTTP is allowed) in the state folder, mode 0600, owned by root. Without `--allow-http` it refuses an `http://` URL and says how to fix it.
+
+Permissions in the state folder:
+
+| Path | Owner | Mode | Why |
+| --- | --- | --- | --- |
+| state folder | root | 1777 | The hook creates its log here; the sticky bit stops anyone but root and a file's owner from renaming or deleting files |
+| `policy.compiled.json` | root | 0644 | The hook reads it; only the daemon replaces it |
+| `device.json`, `ship.position` | root | 0600 | Device key and shipping position, daemon only |
+| `events.jsonl`, rotated logs, `events.lock` | the developer | 0644 | Written by the hook |
+
+`agentwatch enroll` sets the folder mode; the M4 installer will create the folder the same way.
 
 `agentwatch daemon` (root, foreground; launchd and systemd units come in M4) loops:
 
@@ -148,7 +159,7 @@ Server-rendered Jinja2 pages with htmx, no build step.
 - `/events`: filters for user (exact match, with a list of users seen) and a from/to time window. Newest first, 100 per page, paged by `(ts, id)`. Each row shows decision, rule, action, path, tool, hostname and the event id.
 - `/events/<id>`: every field of one event plus the device's hostname. Times show in the browser's local time and in UTC.
 
-Every form POST carries the session's CSRF token. Cookies are HttpOnly, SameSite=Strict, and Secure unless the server runs with `--insecure`.
+Every form POST carries the session's CSRF token. Cookies are HttpOnly, SameSite=Strict, and Secure unless the server runs with `--allow-http`.
 
 ## Build decisions
 
@@ -168,6 +179,8 @@ No core contract changes. `core/` stays standard-library only; the server and da
 - Unit: token and key hashing, expiry and use counts, ETag handling, `read_from` across rotation (including a rotated-out position), batch validation errors.
 - Integration (FastAPI `TestClient`, temporary SQLite): enroll with good and bad tokens; policy pull 200, 304 and 404; upload with duplicates, oversized batches and bad events; heartbeat updates the device; login, logout, CSRF rejection, setup only while no admin exists; editor rejects invalid YAML and saves valid YAML with author and note; search by user and time window with paging; detail by id and 404.
 - Migration: upgrade to head, downgrade to base and back on an empty database.
+- Plain HTTP: `enroll` refuses an `http://` URL without `--allow-http`; with it, enroll, daemon and server each print the warning; session cookies drop `Secure` only with the flag.
+- Permissions: `scripts/check-policy-permissions.sh` runs in CI on the macOS and Ubuntu runners, which have passwordless `sudo`. It must show the hook reading the root-owned policy, writing its log, and failing to replace the policy in the sticky folder.
 - End to end: a real server and `agentwatch daemon` in subprocesses on localhost. Push a policy, wait for the daemon to write it, run `agentwatch-hook` on a protected path, and find the event through `/events` by user and time and through `/events/<id>`.
 - By hand: run the server, create an admin, enroll this laptop, edit the policy in a browser, trigger a block in Claude Code, and find it from the event id.
 
@@ -175,7 +188,12 @@ No core contract changes. `core/` stays standard-library only; the server and da
 
 - New feature, no existing users of the server. The laptop only talks to a server after `agentwatch enroll`, so laptops without it keep working exactly as in M2.
 - Rollback: stop the daemon and the laptop keeps its last policy. Server rollback is `alembic downgrade base` or deleting the SQLite file.
-- Known limits for this slice: no retention, so the events table grows until the purge lands; developers can delete local log lines before they ship (the hook writes the log as the developer); no rate limit on login yet.
+- Known limits for this slice:
+  - No retention, so the events table grows until the purge lands.
+  - Developers can delete local log lines before they ship, because the hook writes the log as the developer.
+  - On a laptop shared by two developer accounts, the second account's hook can't rotate a log file the first one created (sticky folder). Rare for developer laptops; a per-user log file would fix it later.
+  - No rate limit on login yet.
+  - Over plain HTTP (`--allow-http`), device keys and events can be read on the network.
 
 ## Tasks
 
