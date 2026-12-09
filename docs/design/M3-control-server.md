@@ -123,11 +123,11 @@ The server sets each event's device from the key, not from the event.
 
 ### Pages
 
-Jinja2 and htmx, no build step. Cookies are HttpOnly and SameSite=Strict, plus Secure unless `--allow-http`. POSTs must come from the server's own origin.
+Jinja2 with plain HTML forms, no JavaScript and no build step. htmx (ADR 0004) is added only when a page needs it; none in this slice does. Cookies are HttpOnly and SameSite=Strict, plus Secure unless `--allow-http`. POSTs must come from the server's own origin.
 
 - `/login`, `/logout`
 - `/policies`: every version with author, note and time. Each version opens to its YAML.
-- `/policies/new`: the current YAML in a textarea, a required note, "Check" (lists errors) and "Save" (stores a new version only if valid).
+- `/policies/new`: the current YAML in a textarea, a required note, "Check" (reloads the page with every error listed) and "Save" (stores a new version only if valid).
 - `/events`: user and from/to time filters, newest 500 matches, each row with decision, rule, path, tool, hostname and event id.
 - `/events/<id>`: every field, with times in the browser's local time and in UTC.
 
