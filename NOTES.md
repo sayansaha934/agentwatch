@@ -22,4 +22,4 @@ These are estimates, not measurements:
 - 20 laptops at 5,000 events a day is about 100,000 events a day, or about 9 million in 90 days.
 - At roughly 500 bytes a row plus indexes, that is in the region of 5 to 10 GB of SQLite for 90 days.
 
-Until retention lands, the events table only grows. Watch the database size. Search speed is to be measured on 1 million generated events in M3 PR 5, and these estimates replaced with real numbers.
+Until retention lands, the events table only grows. Watch the database size. Search speed is to be measured on 1 million generated events in the M3 event search PR, and these estimates replaced with real numbers.
