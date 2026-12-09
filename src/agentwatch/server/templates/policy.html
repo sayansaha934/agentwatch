@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Policy v{{ policy.version }} · AgentWatch{% endblock %}
+{% block content %}
+<h1>Policy v{{ policy.version }}{% if is_latest %} <span class="muted">(current)</span>{% endif %}</h1>
+<p>Saved {{ policy.created_at | utc }} by {{ policy.author }}.</p>
+<p><strong>Note:</strong> {{ policy.note }}</p>
+<pre>{{ policy.yaml_text }}</pre>
+<p><a href="/policies">All versions</a></p>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Edit policy · AgentWatch{% endblock %}
+{% block content %}
+<h1>Edit policy</h1>
+<p class="muted">
+  {% if based_on %}Starting from v{{ based_on }}.{% elif based_on is none and not errors and not checked %}Starting from the policy that ships with AgentWatch.{% endif %}
+  Saving creates a new version; earlier versions are never changed.
+</p>
+{% if errors %}
+<div class="errors">
+  <p><strong>{{ errors | length }} problem{{ "s" if errors | length != 1 }}. Nothing was saved.</strong></p>
+  <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% elif checked %}
+<p class="ok">No problems found. Add a note and save when ready.</p>
+{% endif %}
+<form method="post" action="/policies/new">
+  <p><textarea name="yaml_text" spellcheck="false" aria-label="Policy YAML">{{ yaml_text }}</textarea></p>
+  <p><label>Note (why this change)<br><input type="text" name="note" value="{{ note }}" maxlength="500"></label></p>
+  <div class="actions">
+    <button type="submit" name="action" value="check">Check</button>
+    <button type="submit" name="action" value="save">Save new version</button>
+  </div>
+</form>
+{% endblock %}
