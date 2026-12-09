@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "src" / "agentwatch"
-HOT_PATH_PACKAGES = ("agentwatch", "agentwatch.core", "agentwatch.hook")
+HOT_PATH_PACKAGES = ("agentwatch", "agentwatch.core", "agentwatch.adapters", "agentwatch.hook")
 
 
 def _module_name(path: Path) -> str:
@@ -22,7 +22,7 @@ def _module_name(path: Path) -> str:
 
 def _hot_path_files() -> list[Path]:
     files = [PACKAGE_ROOT / "__init__.py"]
-    for sub in ("core", "hook"):
+    for sub in ("core", "adapters", "hook"):
         files.extend(sorted((PACKAGE_ROOT / sub).rglob("*.py")))
     return files
 
@@ -76,7 +76,7 @@ def test_hot_path_runtime_loads_no_third_party_modules() -> None:
     code = (
         "import sys\n"
         "before = set(sys.modules)\n"
-        "import agentwatch.core, agentwatch.hook\n"
+        "import agentwatch.core, agentwatch.hook.main, agentwatch.adapters.claude_code\n"
         "names = {m.split('.')[0] for m in set(sys.modules) - before}\n"
         "print('\\n'.join(sorted(n for n in names "
         "if n not in sys.stdlib_module_names and n != 'agentwatch' and not n.startswith('_'))))\n"

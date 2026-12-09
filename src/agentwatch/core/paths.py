@@ -53,11 +53,19 @@ def expand(pattern: str, *, home: str, project: str) -> str:
     return text
 
 
-def find_project_root(cwd: str) -> str:
-    """Return the nearest folder at or above `cwd` that holds `.git`, else `cwd` itself."""
+def find_project_root(cwd: str, home: str | None = None) -> str:
+    """Return the nearest folder at or above `cwd` that holds `.git`, else `cwd` itself.
+
+    The home folder only counts as a project when the agent runs in it directly.
+    Many developers keep dotfiles in a git repo at `~`; without this, every
+    folder under home would make `${PROJECT}` the whole home folder, credentials included.
+    """
     start = os.path.realpath(cwd)
+    real_home = os.path.realpath(home) if home else None
     current = start
     while True:
+        if current == real_home and current != start:
+            return start
         if os.path.lexists(os.path.join(current, ".git")):
             return current
         parent = os.path.dirname(current)

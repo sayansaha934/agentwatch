@@ -35,6 +35,8 @@ server = [
 
 [project.scripts]
 agentwatch = "agentwatch.cli:main"
+# Runs on every agent tool call: standard library only, no Typer.
+agentwatch-hook = "agentwatch.hook.main:main"
 
 [dependency-groups]
 dev = [
@@ -66,9 +68,10 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "PTH", "RUF"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-# core works on path strings with os.path: agents send strings, and the hook runs on every tool call.
-"src/agentwatch/core/**" = ["PTH"]
-"tests/**" = ["S101", "S603", "PTH"]
+# The hook path works on path strings with os.path: agents send strings, and the hook runs on every tool call.
+"src/agentwatch/{core,adapters,hook}/**" = ["PTH"]
+# Tests use /tmp paths as sample strings in agent commands; nothing is written there.
+"tests/**" = ["S101", "S108", "S603", "PTH"]
 
 [tool.pyright]
 include = ["src", "tests"]

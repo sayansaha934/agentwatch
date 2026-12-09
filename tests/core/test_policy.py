@@ -6,7 +6,7 @@ import pytest
 
 from agentwatch.core.builtin import BUILTIN_POLICY
 from agentwatch.core.event import Action, Decision, Mode
-from agentwatch.core.policy import Policy, PolicyError
+from agentwatch.core.policy import Policy, PolicyError, Verdict
 
 
 @pytest.fixture
@@ -192,3 +192,83 @@ def test_builtin_policy_blocks_common_secrets(path: str, project: Path, home: Pa
 def test_builtin_policy_allows_normal_project_files(project: Path, home: Path) -> None:
     verdict = BUILTIN_POLICY.evaluate(Action.WRITE, "src/main.py", cwd=str(project), home=str(home))
     assert not verdict.blocked
+
+
+def test_project_allow_rule_does_not_cover_home_when_home_is_a_dotfiles_repo(home: Path) -> None:
+    (home / ".git").mkdir()
+    (home / "secrets").mkdir()
+    scratch = home / "scratch"
+    scratch.mkdir()
+    policy = _policy([_rule("project-files", ["read"], ["${PROJECT}/**"], "allow")], default="deny")
+    verdict = policy.evaluate(Action.READ, "~/secrets/token", cwd=str(scratch), home=str(home))
+    assert verdict.decision is Decision.DENY
+    assert verdict.rule_id is None
+
+
+# Searches (Grep, Glob) read every file under a folder, so a search of a parent
+# folder must hit the rules for the folders inside it.
+
+
+def _tree(policy: Policy, path: str, project: Path, home: Path) -> Verdict:
+    return policy.evaluate_tree(Action.READ, path, cwd=str(project), home=str(home))
+
+
+def test_search_of_home_is_denied_when_a_folder_inside_is_denied(project: Path, home: Path) -> None:
+    verdict = _tree(_policy(WEEK1_RULES), str(home), project, home)
+    assert (verdict.decision, verdict.rule_id) == (Decision.DENY, "protect-ssh")
+    assert verdict.path == str(home)
+    assert verdict.blocked
+
+
+def test_search_of_the_denied_folder_itself_is_denied(project: Path, home: Path) -> None:
+    verdict = _tree(_policy(WEEK1_RULES), str(home / ".ssh"), project, home)
+    assert (verdict.decision, verdict.rule_id) == (Decision.DENY, "protect-ssh")
+
+
+def test_search_of_root_is_denied(project: Path, home: Path) -> None:
+    verdict = _tree(_policy(WEEK1_RULES), "/", project, home)
+    assert verdict.rule_id == "protect-ssh"
+
+
+def test_search_of_an_unrelated_folder_is_allowed(project: Path, home: Path) -> None:
+    verdict = _tree(_policy(WEEK1_RULES), str(project / "src"), project, home)
+    assert (verdict.decision, verdict.rule_id) == (Decision.ALLOW, "project-files")
+
+
+def test_search_catches_wildcard_file_rules_inside_the_folder(project: Path, home: Path) -> None:
+    policy = _policy([_rule("deny-pem", ["read"], ["${PROJECT}/certs/**/*.pem"], "deny")])
+    verdict = _tree(policy, str(project), project, home)
+    assert (verdict.decision, verdict.rule_id) == (Decision.DENY, "deny-pem")
+
+
+def test_search_respects_an_earlier_allow_rule(project: Path, home: Path) -> None:
+    rules = [
+        _rule("allow-project", ["read"], ["${PROJECT}/**"], "allow"),
+        _rule("deny-pem", ["read"], ["${PROJECT}/certs/*.pem"], "deny"),
+    ]
+    verdict = _tree(_policy(rules), str(project), project, home)
+    assert (verdict.decision, verdict.rule_id) == (Decision.ALLOW, "allow-project")
+
+
+def test_search_ignores_rules_for_other_actions(project: Path, home: Path) -> None:
+    policy = _policy([_rule("no-write-keys", ["write"], ["~/.ssh/**"], "deny")])
+    assert _tree(policy, str(home), project, home).decision is Decision.ALLOW
+
+
+def test_search_does_not_treat_a_name_prefix_as_a_parent(project: Path, home: Path) -> None:
+    # ~/.ss is a sibling name, not a parent of ~/.ssh.
+    assert _tree(_policy(WEEK1_RULES), str(home / ".ss"), project, home).decision is Decision.ALLOW
+
+
+def test_search_in_monitor_mode_records_deny_without_blocking(project: Path, home: Path) -> None:
+    verdict = _tree(_policy(WEEK1_RULES, mode="monitor"), str(home), project, home)
+    assert verdict.decision is Decision.DENY
+    assert not verdict.blocked
+
+
+def test_search_skips_anywhere_patterns(project: Path, home: Path) -> None:
+    # `**/.env` could sit in any folder; denying every search for it would block all Greps.
+    # The hook cannot see which files a search opens; the M6 sandbox closes this gap.
+    policy = _policy([_rule("no-env", ["read"], ["**/.env"], "deny")])
+    assert _tree(policy, str(project), project, home).decision is Decision.ALLOW
+    assert _tree(policy, str(project / ".env"), project, home).decision is Decision.DENY

@@ -121,3 +121,20 @@ def test_resolve_output_is_absolute_canonical_and_stable(parts: list[str], proje
     assert "/../" not in once + "/"
     assert "/./" not in once + "/"
     assert resolve(once, cwd="/", home=str(home)) == once
+
+
+def test_dotfiles_repo_at_home_is_not_treated_as_project(home: Path) -> None:
+    (home / ".git").mkdir()
+    folder = home / "scratch" / "notes"
+    folder.mkdir(parents=True)
+    assert find_project_root(str(folder), home=str(home)) == str(folder)
+
+
+def test_home_is_project_when_agent_runs_in_home_itself(home: Path) -> None:
+    (home / ".git").mkdir()
+    assert find_project_root(str(home), home=str(home)) == str(home)
+
+
+def test_repo_inside_home_still_found_when_home_has_git(home: Path, project: Path) -> None:
+    (home / ".git").mkdir()
+    assert find_project_root(str(project / "src"), home=str(home)) == str(project)

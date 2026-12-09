@@ -54,16 +54,18 @@ Done when: `policy test` gives the right answer for the S2 rules (deny `~/.ssh`,
 
 ## M2. Laptop agent with Claude Code (local only)
 
-- [ ] Adapter protocol (`typing.Protocol`): `parse(payload: dict) -> list[Event]` and `respond(decision) -> (stdout, exit_code)`.
-- [ ] Claude Code adapter: maps Read, Write, Edit, MultiEdit, Glob, Grep and Bash to actions. Bash records the command, and its paths are parsed with `shlex` on a best-effort basis.
-- [ ] Hook entry point `agentwatch-hook claude-code`: a separate console script with lazy imports and no Typer. It loads the compiled policy, decides and appends the event. It makes no network call.
-- [ ] Block message the agent sees: rule id, the rule's message and the event id, plus "do not retry; tell the user" (S3).
-- [ ] Local event store: append-only JSONL with size rotation under `/var/lib/agentwatch` (Linux) or `/Library/Application Support/AgentWatch` (macOS). Use `fcntl` locking for concurrent hooks.
-- [ ] `agentwatch log --since 2h [--decision deny]` for local lookups.
-- [ ] Fail behavior: a broken policy or cache in monitor mode allows and logs the error. In enforce mode it denies only paths on the built-in deny list. An uncaught exception in the hook follows the same rule.
-- [ ] Hook setup: write the hook into Claude Code's managed settings so developers cannot remove it.
-- [ ] Golden tests: recorded Claude Code hook payloads in `tests/fixtures/claude_code/`.
+- [x] Adapter protocol (`typing.Protocol`): `parse(payload: dict) -> list[Event]` and `respond(decision) -> (stdout, exit_code)`.
+- [x] Claude Code adapter: maps Read, Write, Edit, MultiEdit, Glob, Grep and Bash to actions. Bash records the command, and its paths are parsed with `shlex` on a best-effort basis.
+- [x] Hook entry point `agentwatch-hook claude-code`: a separate console script with lazy imports and no Typer. It loads the compiled policy, decides and appends the event. It makes no network call.
+- [x] Block message the agent sees: rule id, the rule's message and the event id, plus "do not retry; tell the user" (S3).
+- [x] Local event store: append-only JSONL with size rotation under `/var/lib/agentwatch` (Linux) or `/Library/Application Support/AgentWatch` (macOS). Use `fcntl` locking for concurrent hooks.
+- [x] `agentwatch log --since 2h [--decision deny]` for local lookups.
+- [x] Fail behavior: a broken policy or cache in monitor mode allows and logs the error. In enforce mode it denies only paths on the built-in deny list. An uncaught exception in the hook follows the same rule.
+- [x] Hook setup: write the hook into Claude Code's managed settings so developers cannot remove it.
+- [x] Golden tests: recorded Claude Code hook payloads in `tests/fixtures/claude_code/`.
 - [ ] Benchmark with `hyperfine`: hook p50 and p99 for a cold process on macOS and Linux. Record the numbers in `docs/performance.md`.
+
+Also done: Grep and Glob on a parent folder hit deny rules for folders inside it (`Policy.evaluate_tree`); `agentwatch hook install | uninstall | status`; Bash commands are stored on the event. The adapter protocol ended up as `parse(payload, home) -> ToolCall | None` and `deny_output(reason) -> str`. Benchmark: macOS measured with a Python timing script (hyperfine was not installed), p99 33 to 43 ms; Linux still to measure.
 
 Done when: on one laptop, Claude Code is blocked from reading `~/.ssh/id_rsa` in enforce mode, `agentwatch log` shows the event with the rule id, and hook p99 is under 50 ms.
 

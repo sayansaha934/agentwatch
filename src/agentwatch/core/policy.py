@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentwatch.core.event import Action, Decision, Mode
-from agentwatch.core.match import DEFAULT_IGNORE_CASE, check_pattern, compile_pattern
-from agentwatch.core.paths import PathError, find_project_root, resolve
+from agentwatch.core.match import DEFAULT_IGNORE_CASE, canonical_pattern, check_pattern, compile_pattern
+from agentwatch.core.paths import PathError, expand, find_project_root, resolve
 
 FORMAT = 1
 DEFAULT_DENY_MESSAGE = "No rule allows this; the policy's default decision is deny."
@@ -162,13 +162,59 @@ class Policy:
         `path` may be relative to `cwd` and may start with `~`. `home` defaults to
         the current user's home folder; `ignore_case` defaults to True on macOS.
         """
-        home = os.path.realpath(home or os.path.expanduser("~"))
-        if ignore_case is None:
-            ignore_case = DEFAULT_IGNORE_CASE
-        project = find_project_root(cwd)
+        home, project, ignore_case = _context(cwd, home, ignore_case)
         target = resolve(path, cwd=cwd, home=home)
-        enforced = self.mode is Mode.ENFORCE
+        return self._decide(action, target, home=home, project=project, ignore_case=ignore_case)
 
+    def evaluate_tree(
+        self,
+        action: Action,
+        path: str,
+        *,
+        cwd: str,
+        home: str | None = None,
+        ignore_case: bool | None = None,
+    ) -> Verdict:
+        """Decide whether `action` on every file under the folder `path` is allowed.
+
+        For searches such as Grep and Glob, which read everything below a folder.
+        The search is denied when the folder itself is denied, or when a deny rule
+        would decide some path inside it. Each deny pattern is turned into one
+        sample path (wildcards filled in) and that path goes through the normal
+        first-match-wins evaluation, so an earlier allow rule still wins.
+
+        Patterns starting with `**/` (anywhere on disk) are not checked here:
+        they could match inside any folder, and treating them as a hit would deny
+        every search. The OS sandbox (M6) covers the files a search actually opens.
+        """
+        home, project, ignore_case = _context(cwd, home, ignore_case)
+        target = resolve(path, cwd=cwd, home=home)
+        verdict = self._decide(action, target, home=home, project=project, ignore_case=ignore_case)
+        if verdict.decision is Decision.DENY:
+            return verdict
+
+        prefix = target.rstrip("/") + "/"
+        if ignore_case:
+            prefix = prefix.lower()
+        for rule in self.rules:
+            if action not in rule.actions or rule.decision is not Decision.DENY:
+                continue
+            for pattern in rule.paths:
+                sample = _sample_path(pattern, home=home, project=project)
+                if sample is None:
+                    continue
+                folded = sample.lower() if ignore_case else sample
+                if not (folded + "/").startswith(prefix):
+                    continue
+                inner = self._decide(action, sample, home=home, project=project, ignore_case=ignore_case)
+                if inner.decision is Decision.DENY:
+                    return Verdict(
+                        inner.decision, inner.enforced, self.mode, inner.rule_id, inner.message, target
+                    )
+        return verdict
+
+    def _decide(self, action: Action, target: str, *, home: str, project: str, ignore_case: bool) -> Verdict:
+        enforced = self.mode is Mode.ENFORCE
         for rule in self.rules:
             if action not in rule.actions:
                 continue
@@ -182,3 +228,28 @@ class Policy:
 
         message = DEFAULT_DENY_MESSAGE if self.default is Decision.DENY else ""
         return Verdict(self.default, enforced, self.mode, None, message, target)
+
+
+def _context(cwd: str, home: str | None, ignore_case: bool | None) -> tuple[str, str, bool]:
+    """Fill in the defaults shared by `evaluate` and `evaluate_tree`."""
+    real_home = os.path.realpath(home or os.path.expanduser("~"))
+    if ignore_case is None:
+        ignore_case = DEFAULT_IGNORE_CASE
+    return real_home, find_project_root(cwd, real_home), ignore_case
+
+
+def _sample_path(pattern: str, *, home: str, project: str) -> str | None:
+    """One concrete path the pattern matches, or None for `**/` (anywhere) patterns.
+
+    `**` segments are dropped (they match zero folders) and `*` or `?` become `x`:
+    `${PROJECT}/certs/**/*.pem` gives `<project>/certs/x.pem`.
+    """
+    try:
+        expanded = expand(pattern, home=home, project=project)
+        if expanded.startswith("**/"):
+            return None
+        canonical = canonical_pattern(expanded)
+    except PathError as exc:
+        raise PolicyError(f"{pattern!r}: {exc}") from None
+    segments = [s.replace("*", "x").replace("?", "x") for s in canonical.split("/") if s != "**"]
+    return "/".join(segments) or "/"
