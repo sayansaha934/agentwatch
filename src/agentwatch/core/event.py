@@ -64,6 +64,7 @@ class Event:
     rule_id: str | None
     policy_revision: str
     message: str = ""
+    command: str = ""  # shell command, cut to MAX_COMMAND_CHARS, for Bash calls
     session_id: str = ""
     user: str = ""
     device_id: str = ""

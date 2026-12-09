@@ -1,0 +1,15 @@
+{
+  "session_id": "sess-123",
+  "transcript_path": "/home/dev/.claude/projects/app/sess-123.jsonl",
+  "cwd": "/home/dev/code/app",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_use_id": "toolu_01ABC",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cat ~/secrets/token > out.txt",
+    "description": "Copy token",
+    "timeout": 120000,
+    "run_in_background": false
+  }
+}

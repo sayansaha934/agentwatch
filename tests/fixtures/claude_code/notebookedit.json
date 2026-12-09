@@ -1,0 +1,14 @@
+{
+  "session_id": "sess-123",
+  "transcript_path": "/home/dev/.claude/projects/app/sess-123.jsonl",
+  "cwd": "/home/dev/code/app",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_use_id": "toolu_01ABC",
+  "tool_name": "NotebookEdit",
+  "tool_input": {
+    "notebook_path": "/home/dev/code/app/analysis.ipynb",
+    "cell_id": "c1",
+    "new_source": "print(1)"
+  }
+}

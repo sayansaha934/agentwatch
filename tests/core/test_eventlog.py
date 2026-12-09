@@ -1,0 +1,111 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from agentwatch.core import eventlog
+from agentwatch.core.event import Action, Decision, Event, Mode
+
+
+def _event(n: int = 0, **overrides: object) -> Event:
+    fields: dict[str, object] = {
+        "agent": "claude-code",
+        "tool": "Read",
+        "action": Action.READ,
+        "path": f"/home/dev/project/file{n}.txt",
+        "cwd": "/home/dev/project",
+        "decision": Decision.ALLOW,
+        "enforced": True,
+        "mode": Mode.ENFORCE,
+        "rule_id": None,
+        "policy_revision": "7",
+    }
+    fields.update(overrides)
+    return Event(**fields)  # type: ignore[arg-type]
+
+
+def test_append_then_read_round_trips(tmp_path: Path) -> None:
+    events = [_event(1), _event(2, decision=Decision.DENY, rule_id="no-secrets")]
+    eventlog.append(events, str(tmp_path))
+    assert list(eventlog.read(str(tmp_path))) == events
+
+
+def test_read_of_missing_folder_is_empty(tmp_path: Path) -> None:
+    assert list(eventlog.read(str(tmp_path / "missing"))) == []
+
+
+def test_append_of_nothing_creates_no_file(tmp_path: Path) -> None:
+    eventlog.append([], str(tmp_path))
+    assert not (tmp_path / eventlog.LOG_NAME).exists()
+
+
+def test_read_skips_damaged_lines(tmp_path: Path) -> None:
+    eventlog.append([_event(1)], str(tmp_path))
+    with (tmp_path / eventlog.LOG_NAME).open("a") as fh:
+        fh.write('{"half a line\n')
+        fh.write('{"id": "missing fields"}\n')
+    eventlog.append([_event(2)], str(tmp_path))
+    assert [e.path for e in eventlog.read(str(tmp_path))] == [_event(1).path, _event(2).path]
+
+
+def test_rotation_keeps_order_and_drops_the_oldest_files(tmp_path: Path) -> None:
+    line_size = len(_event(0).to_json_line()) + 1
+    for n in range(10):
+        # Room for two lines per file.
+        eventlog.append([_event(n)], str(tmp_path), max_bytes=line_size * 2, keep=3)
+    names = sorted(p.name for p in tmp_path.iterdir() if p.name.startswith(eventlog.LOG_NAME))
+    assert names == ["events.jsonl", "events.jsonl.1", "events.jsonl.2", "events.jsonl.3"]
+    paths = [e.path for e in eventlog.read(str(tmp_path))]
+    assert paths == [_event(n).path for n in range(2, 10)]
+
+
+def test_state_dir_honours_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv(eventlog.STATE_DIR_ENV, str(tmp_path))
+    assert eventlog.log_path() == str(tmp_path / "events.jsonl")
+    assert eventlog.policy_path() == str(tmp_path / "policy.compiled.json")
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [("darwin", "/Library/Application Support/AgentWatch"), ("linux", "/var/lib/agentwatch")],
+)
+def test_state_dir_defaults_per_platform(
+    monkeypatch: pytest.MonkeyPatch, platform: str, expected: str
+) -> None:
+    monkeypatch.delenv(eventlog.STATE_DIR_ENV, raising=False)
+    monkeypatch.setattr(eventlog.sys, "platform", platform)
+    assert eventlog.state_dir() == expected
+
+
+# Each worker is a separate Python process, as each hook call is.
+_WRITER = """
+import sys
+from agentwatch.core import eventlog
+from agentwatch.core.event import Action, Decision, Event, Mode
+directory, worker, count, max_bytes = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+for n in range(count):
+    event = Event(agent="claude-code", tool="Read", action=Action.READ, path=f"/w{worker}/f{n}",
+                  cwd="/", decision=Decision.ALLOW, enforced=True, mode=Mode.ENFORCE,
+                  rule_id=None, policy_revision="7")
+    eventlog.append([event], directory, max_bytes=max_bytes, keep=50)
+"""
+
+
+def test_concurrent_hooks_lose_and_split_no_lines(tmp_path: Path) -> None:
+    workers, per_worker = 8, 50
+    max_bytes = (len(_event(0).to_json_line()) + 1) * 40
+    procs = [
+        subprocess.Popen(
+            [sys.executable, "-c", _WRITER, str(tmp_path), str(w), str(per_worker), str(max_bytes)]
+        )
+        for w in range(workers)
+    ]
+    assert [p.wait(timeout=60) for p in procs] == [0] * workers
+    paths = [e.path for e in eventlog.read(str(tmp_path))]
+    assert len(paths) == workers * per_worker
+    assert len(set(paths)) == workers * per_worker
+    # Lines from one worker stay in the order that worker wrote them.
+    for w in range(workers):
+        mine = [p for p in paths if p.startswith(f"/w{w}/")]
+        assert mine == [f"/w{w}/f{n}" for n in range(per_worker)]
