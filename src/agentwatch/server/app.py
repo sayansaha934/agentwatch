@@ -5,8 +5,6 @@ URL-encoded, so they are parsed with the standard library rather than adding
 `python-multipart`.
 """
 
-import dataclasses
-import json
 import secrets
 from collections.abc import Iterator
 from datetime import datetime, timedelta
@@ -21,7 +19,8 @@ from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session as DbSession
 
 from agentwatch.policyfile import PolicyFileError, default_policy_text, parse_policy_text
-from agentwatch.server.db import check_admin_password, hash_token
+from agentwatch.server.api import router as api_router
+from agentwatch.server.db import check_admin_password, hash_token, save_policy
 from agentwatch.server.models import Admin, Policy, Session, utcnow
 
 SESSION_COOKIE = "agentwatch_session"
@@ -93,6 +92,7 @@ def create_app(engine: Engine, *, allow_http: bool) -> FastAPI:
     """Build the app. `allow_http` drops the Secure flag from cookies, for plain-HTTP trials."""
     app = FastAPI(title="AgentWatch", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.engine = engine
+    app.include_router(api_router)
     templates = _templates()
 
     @app.exception_handler(LoginRequiredError)
@@ -179,12 +179,12 @@ def create_app(engine: Engine, *, allow_http: bool) -> FastAPI:
         )
 
     @app.post("/policies/new")
-    async def save_policy(request: Request, db: Db, admin: CurrentAdmin) -> Response:  # pyright: ignore[reportUnusedFunction]
+    async def save_new_policy(request: Request, admin: CurrentAdmin) -> Response:  # pyright: ignore[reportUnusedFunction]
         form = await _form(request)
         yaml_text = form.get("yaml_text", "")
         note = form.get("note", "").strip()
         try:
-            policy = parse_policy_text(yaml_text, source="policy")
+            parse_policy_text(yaml_text, source="policy")
         except PolicyFileError as exc:
             return editor(request, admin, status=422, errors=exc.errors, yaml_text=yaml_text, note=note)
         if form.get("action") != "save":
@@ -199,13 +199,8 @@ def create_app(engine: Engine, *, allow_http: bool) -> FastAPI:
                 note=note,
             )
 
-        row = Policy(yaml_text=yaml_text, compiled_json="", author=admin.username, note=note)
-        db.add(row)
-        db.flush()  # assigns the version number
-        compiled = dataclasses.replace(policy, revision=str(row.version)).to_dict()
-        row.compiled_json = json.dumps(compiled, indent=2)
-        db.commit()
-        return RedirectResponse(f"/policies/{row.version}", status_code=303)
+        version = save_policy(request.app.state.engine, yaml_text, author=admin.username, note=note)
+        return RedirectResponse(f"/policies/{version}", status_code=303)
 
     @app.get("/policies/{version}", response_class=HTMLResponse)
     def show_policy(request: Request, version: int, db: Db, admin: CurrentAdmin) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]

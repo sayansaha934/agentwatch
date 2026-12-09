@@ -61,6 +61,28 @@ def run(
     uvicorn.run(create_app(engine, allow_http=allow_http), host=host, port=port, proxy_headers=True)
 
 
+@server_app.command("enroll-secret")
+def enroll_secret(
+    db: DbOption = DEFAULT_DB,
+    rotate: Annotated[
+        bool, typer.Option("--rotate", help="Replace the secret. Enrolled laptops keep working.")
+    ] = False,
+) -> None:
+    """Create the secret laptops use with `agentwatch enroll`. Shown only when created."""
+    engine = _engine(db)
+    from agentwatch.server.db import has_enroll_secret, rotate_enroll_secret
+
+    if has_enroll_secret(engine) and not rotate:
+        typer.echo(
+            "An enrollment secret already exists. It is shown only when created; "
+            "run again with --rotate to make a new one.",
+            err=True,
+        )
+        raise typer.Exit(1)
+    typer.echo(rotate_enroll_secret(engine))
+    typer.echo("Give this to `agentwatch enroll --secret`. Store it like a password.", err=True)
+
+
 @admin_app.command("create")
 def admin_create(
     username: Annotated[str, typer.Argument(help="Login name for the new admin.")],

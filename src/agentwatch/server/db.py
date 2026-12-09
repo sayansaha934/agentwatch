@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
+import json
+import secrets
 from importlib import resources
 from typing import Any
 
@@ -13,7 +16,8 @@ from argon2.exceptions import VerificationError
 from sqlalchemy import Engine, create_engine, event, select
 from sqlalchemy.orm import Session as DbSession
 
-from agentwatch.server.models import Admin
+from agentwatch.policyfile import parse_policy_text
+from agentwatch.server.models import Admin, Policy, Setting
 
 MIN_PASSWORD_LENGTH = 12
 _hasher = PasswordHasher()  # argon2id with the library's recommended parameters
@@ -79,3 +83,37 @@ def check_admin_password(admin: Admin | None, password: str) -> bool:
         return _hasher.verify(admin.password_hash, password)
     except VerificationError:
         return False
+
+
+def save_policy(engine: Engine, yaml_text: str, *, author: str, note: str) -> int:
+    """Validate the YAML and store it as a new version. Returns the version number.
+
+    The compiled JSON stored with it is what laptops load, with `revision` set to
+    the version number. Raises PolicyFileError if the YAML is invalid.
+    """
+    policy = parse_policy_text(yaml_text, source="policy")
+    with DbSession(engine) as db:
+        row = Policy(yaml_text=yaml_text, compiled_json="", author=author, note=note)
+        db.add(row)
+        db.flush()  # assigns the version number
+        compiled = dataclasses.replace(policy, revision=str(row.version)).to_dict()
+        row.compiled_json = json.dumps(compiled, indent=2)
+        db.commit()
+        return row.version
+
+
+ENROLL_SECRET_KEY = "enroll_secret_hash"  # noqa: S105 - a settings key name, not a secret
+
+
+def rotate_enroll_secret(engine: Engine) -> str:
+    """Create a new enrollment secret, replacing any old one. Returns it; only its hash is kept."""
+    secret = secrets.token_urlsafe(32)
+    with DbSession(engine) as db:
+        db.merge(Setting(key=ENROLL_SECRET_KEY, value=hash_token(secret)))
+        db.commit()
+    return secret
+
+
+def has_enroll_secret(engine: Engine) -> bool:
+    with DbSession(engine) as db:
+        return db.get(Setting, ENROLL_SECRET_KEY) is not None

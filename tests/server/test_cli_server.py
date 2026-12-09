@@ -65,3 +65,20 @@ def test_run_with_plain_http_warns(tmp_path: Path, served: dict[str, Any]) -> No
     assert result.exit_code == 0, result.output
     assert "WARNING" in result.output
     assert "unencrypted" in result.output
+
+
+def test_enroll_secret_is_shown_once_and_can_be_rotated(tmp_path: Path) -> None:
+    args = ["server", "enroll-secret", "--db", str(tmp_path / "aw.db")]
+    first = runner.invoke(app, args)
+    assert first.exit_code == 0, first.output
+    secret = first.stdout.strip()
+    assert len(secret) >= 40
+
+    again = runner.invoke(app, args)
+    assert again.exit_code == 1
+    assert secret not in again.output
+    assert "--rotate" in again.output
+
+    rotated = runner.invoke(app, [*args, "--rotate"])
+    assert rotated.exit_code == 0
+    assert rotated.stdout.strip() not in ("", secret)

@@ -10,6 +10,7 @@ separate `events.lock` file, so rotation and appends never interleave.
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import json
 import os
@@ -100,6 +101,81 @@ def _files_oldest_first(path: str) -> list[str]:
     if os.path.exists(path):
         files.append(path)
     return files
+
+
+Position = tuple[int, int]
+"""Where reading stopped: (inode of a log file, byte offset after the last whole line read).
+
+An inode survives rotation (the file is renamed, not copied), so a position still
+points at the right file after `events.jsonl` becomes `events.jsonl.1`.
+"""
+
+
+def read_from(
+    position: Position | None, directory: str | None = None, *, limit: int = 500
+) -> tuple[list[Event], Position | None]:
+    """Return up to `limit` events written after `position`, and the position after them.
+
+    `None` means start from the oldest file. If the file `position` points at has
+    been rotated away, reading restarts from the oldest file that remains; the
+    server drops events it already has. A line without its newline yet (a hook
+    still writing) is left for the next call. Damaged lines are skipped.
+    """
+    files: list[tuple[str, int]] = []
+    for path in _files_oldest_first(log_path(directory)):
+        try:
+            files.append((path, os.stat(path).st_ino))
+        except FileNotFoundError:
+            continue
+
+    start, offset = 0, 0
+    if position is not None:
+        for index, (_, inode) in enumerate(files):
+            if inode == position[0]:
+                start, offset = index, position[1]
+                break
+
+    events: list[Event] = []
+    current = position
+    for path, inode in files[start:]:
+        try:
+            fh = open(path, "rb")  # noqa: SIM115 - closed below; the loop needs fh.tell()
+        except FileNotFoundError:
+            offset = 0
+            continue
+        with fh:
+            fh.seek(offset)
+            consumed = offset
+            while len(events) < limit:
+                line = fh.readline()
+                if not line.endswith(b"\n"):
+                    break
+                consumed = fh.tell()
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    events.append(Event.from_dict(json.loads(line)))
+            current = (inode, consumed)
+        if len(events) >= limit:
+            break
+        offset = 0
+    return events, current
+
+
+def save_position(position: Position, path: str) -> None:
+    """Write a read position through a temporary file, so a crash never leaves half a file."""
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"inode": position[0], "offset": position[1]}, fh)
+    os.replace(tmp, path)
+
+
+def load_position(path: str) -> Position | None:
+    """The saved position, or None if there is none or it can't be read."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return int(data["inode"]), int(data["offset"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def read(directory: str | None = None) -> Iterator[Event]:
