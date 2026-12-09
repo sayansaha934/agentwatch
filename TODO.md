@@ -38,15 +38,17 @@ Done when: a fresh clone passes `uv run pytest` and `uv run ruff check` on macOS
 
 ## M1. Core: event schema and policy engine
 
-- [ ] `core.event.Event` (a standard-library dataclass): id, timestamp (UTC), device id, OS user, agent, agent version, session id, tool, action (`read|write|exec|delete`), path (absolute, resolved), cwd, decision, rule id, policy version, mode.
-- [ ] Policy YAML schema (pydantic, laptop and server side): `version`, `mode: monitor|enforce`, `rules[]` (id, description, actions, path globs, decision `allow|deny`, message).
-- [ ] Compiler: YAML policy to `policy.compiled.json`, which the hook loads with `json` alone.
-- [ ] Path variables: `~`, `${PROJECT}` (agent cwd or git root), `${HOME}`.
-- [ ] Glob matching on `pathlib`/`fnmatch` with `**` support. Symlinks and `..` are resolved before matching, so `./build/../../.ssh` can't slip through.
-- [ ] Evaluator: first match wins. The default decision is set in the policy. Returns the decision and the matched rule.
-- [ ] CLI (`typer`): `agentwatch policy validate <file>` and `agentwatch policy test <file> --action read --path ~/.ssh/id_rsa`.
-- [ ] Default policy that ships in the box: deny `~/.ssh/**`, `~/.aws/**`, `**/.env*`, `~/.config/gcloud/**`; allow `${PROJECT}/**`.
-- [ ] Unit tests: `pytest.mark.parametrize` over globs, path traversal, symlinks, rule order and both modes. Add `hypothesis` for path normalization.
+- [x] `core.event.Event` (a standard-library dataclass): id, timestamp (UTC), device id, OS user, agent, agent version, session id, tool, action (`read|write|exec|delete`), path (absolute, resolved), cwd, decision, rule id, policy version, mode.
+- [x] Policy YAML schema (pydantic, laptop and server side): `version`, `mode: monitor|enforce`, `rules[]` (id, description, actions, path globs, decision `allow|deny`, message).
+- [x] Compiler: YAML policy to `policy.compiled.json`, which the hook loads with `json` alone.
+- [x] Path variables: `~`, `${PROJECT}` (agent cwd or git root), `${HOME}`.
+- [x] Glob matching (own glob-to-regex: `*`, `?`, `**`; case-insensitive on macOS). Symlinks and `..` are resolved before matching, so `./build/../../.ssh` can't slip through.
+- [x] Evaluator: first match wins. The default decision is set in the policy. Returns the decision and the matched rule.
+- [x] CLI (`typer`): `agentwatch policy validate <file>` and `agentwatch policy test <file> --action read --path ~/.ssh/id_rsa`.
+- [x] Default policy that ships in the box: deny `~/.ssh/**`, `~/.aws/**`, `**/.env*`, `~/.config/gcloud/**`; allow `${PROJECT}/**`.
+- [x] Unit tests (126 total): `pytest.mark.parametrize` over globs, path traversal, symlinks, rule order and both modes. Add `hypothesis` for path normalization.
+
+Also done: `policy compile` and `policy default` commands; duplicate YAML keys rejected; hook-path import measured at ~10.5 ms on an M-series Mac.
 
 Done when: `policy test` gives the right answer for the S2 rules (deny `~/.ssh`, allow the build folder).
 

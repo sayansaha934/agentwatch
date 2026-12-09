@@ -43,6 +43,7 @@ dev = [
     "pyright>=1.1.380",
     "pytest>=8.2",
     "ruff>=0.6",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [build-system]
@@ -65,7 +66,9 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "PTH", "RUF"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S603"]
+# core works on path strings with os.path: agents send strings, and the hook runs on every tool call.
+"src/agentwatch/core/**" = ["PTH"]
+"tests/**" = ["S101", "S603", "PTH"]
 
 [tool.pyright]
 include = ["src", "tests"]
@@ -74,4 +77,4 @@ typeCheckingMode = "strict"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers --import-mode=importlib"

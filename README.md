@@ -17,6 +17,20 @@ A hook runs before each agent tool call, checks the path against a locally cache
 
 Supported agents: Claude Code first, then Cursor.
 
+## Try the policy engine
+
+The laptop hook arrives in milestone M2. You can already write rules and check what they decide:
+
+```bash
+uv run agentwatch policy default > rules.yaml       # start from the shipped policy
+uv run agentwatch policy validate rules.yaml        # list every problem in the file
+uv run agentwatch policy test rules.yaml --action write --path build/app.js
+uv run agentwatch policy compile rules.yaml -o policy.compiled.json   # JSON form the hook reads
+```
+
+Rules are checked top to bottom and the first match decides. See the comments in
+[the default policy](src/agentwatch/policies/default.yaml) for the pattern syntax.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/).
