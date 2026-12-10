@@ -80,7 +80,11 @@ def enroll_secret(
         )
         raise typer.Exit(1)
     typer.echo(rotate_enroll_secret(engine))
-    typer.echo("Give this to `agentwatch enroll --secret`. Store it like a password.", err=True)
+    typer.echo(
+        "Laptops enroll with this secret: install.sh asks for it, or reads AGENTWATCH_ENROLL_SECRET. "
+        "It is shown only now; store it like a password.",
+        err=True,
+    )
 
 
 @admin_app.command("create")
