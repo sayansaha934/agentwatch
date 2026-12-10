@@ -17,6 +17,7 @@ files it doesn't own, such as the policy.
 
 import json
 import os
+import platform
 import pwd
 import socket
 import sys
@@ -90,6 +91,30 @@ def _write_private(path: str, text: str, mode: int) -> None:
         raise
 
 
+def installed_version(prefix: str = sys.prefix) -> str:
+    """The install label, such as 0.0.1-abc1234, when running from install.sh's
+    /opt/agentwatch/versions/<label>; otherwise the package version."""
+    real = os.path.realpath(prefix)
+    if os.path.basename(os.path.dirname(real)) == "versions":
+        return os.path.basename(real)
+    return __version__
+
+
+def os_name(system: str = sys.platform, os_release: str = "/etc/os-release") -> str:
+    """A readable OS name for the fleet page, such as "macOS 15.2" or "Ubuntu 24.04.1 LTS"."""
+    if system == "darwin":
+        return f"macOS {platform.mac_ver()[0]}".strip()
+    try:
+        with open(os_release, encoding="utf-8") as fh:
+            for line in fh:
+                key, _, value = line.strip().partition("=")
+                if key == "PRETTY_NAME" and value:
+                    return value.strip('"')[:64]
+    except OSError:
+        pass
+    return f"{platform.system() or 'Linux'} {platform.release()}".strip()[:64]
+
+
 def _os_user() -> str:
     """The person using this laptop: the sudo caller when run with sudo, else the current user."""
     sudo_user = os.environ.get("SUDO_USER")
@@ -111,7 +136,7 @@ def enroll(
         "secret": secret,
         "hostname": socket.gethostname(),
         "os_user": _os_user(),
-        "agent_version": __version__,
+        "agent_version": installed_version(),
     }
     try:
         response = client.post("/api/v1/enroll", json=body)
@@ -165,6 +190,8 @@ class Agent:
         self.position_path = os.path.join(state_dir, POSITION_FILE)
         self.last_ok: dict[str, str] = {}
         self.errors: dict[str, str] = {}
+        # Read once: after an upgrade switches `current`, this process still runs the old build.
+        self.version = installed_version()
 
     def write_status(self) -> None:
         status = {
@@ -213,7 +240,7 @@ class Agent:
                 return sent
 
     def heartbeat(self) -> None:
-        body = {"agent_version": __version__, "policy_revision": self._policy_revision()}
+        body = {"agent_version": self.version, "policy_revision": self._policy_revision(), "os": os_name()}
         self.client.post("/api/v1/heartbeat", json=body).raise_for_status()
 
     def run(

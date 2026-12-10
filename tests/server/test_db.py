@@ -1,12 +1,16 @@
+from datetime import UTC, datetime
+from importlib import resources
 from pathlib import Path
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, inspect, text
+from sqlalchemy import Engine, insert, inspect, text
 
 from agentwatch.server.db import AdminExistsError, create_admin, make_engine, migrate, verify_password
-from agentwatch.server.models import Base
+from agentwatch.server.models import Base, Event
 
 TABLES = {"admins", "sessions", "devices", "policies", "events", "settings"}
 
@@ -67,3 +71,52 @@ def test_admin_names_are_unique(engine: Engine) -> None:
 def test_short_passwords_are_refused(engine: Engine) -> None:
     with pytest.raises(ValueError, match="at least 12"):
         create_admin(engine, "priya", "short")
+
+
+def test_device_os_migration_preserves_devices_and_events(tmp_path: Path) -> None:
+    engine = make_engine(str(tmp_path / "db.sqlite"))
+    migrate(engine, revision="0001")
+    now = datetime(2026, 12, 10, tzinfo=UTC)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO devices (id, key_hash, hostname, os_user, agent_version, enrolled_at) "
+                "VALUES ('d1', 'k', 'priya-mbp', 'priya', '0.0.1', '2026-12-10 00:00:00')"
+            )
+        )
+        conn.execute(
+            insert(Event).values(
+                id="evt_1",
+                device_id="d1",
+                ts=now,
+                received_at=now,
+                user="priya",
+                agent="claude-code",
+                agent_version="0.0.1",
+                tool="Read",
+                action="read",
+                path="/tmp/key",
+                cwd="/tmp",
+                decision="deny",
+                enforced=True,
+                mode="enforce",
+                policy_revision="1",
+                message="Blocked",
+                command="",
+                session_id="s1",
+            )
+        )
+    migrate(engine)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT hostname, os FROM devices")).one() == ("priya-mbp", None)
+        assert conn.execute(text("SELECT device_id FROM events WHERE id = 'evt_1'")).scalar_one() == "d1"
+
+    config = Config()
+    config.set_main_option("script_location", str(resources.files("agentwatch.server") / "migrations"))
+    with engine.begin() as conn:
+        config.attributes["connection"] = conn
+        command.downgrade(config, "0001")
+    assert "os" not in {c["name"] for c in inspect(engine).get_columns("devices")}
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT hostname FROM devices")).scalar_one() == "priya-mbp"
+        assert conn.execute(text("SELECT device_id FROM events WHERE id = 'evt_1'")).scalar_one() == "d1"

@@ -9,7 +9,7 @@ AgentWatch shows which files AI coding agents read and write on developer laptop
 - **See:** log every file an agent reads, writes or runs, with the agent, user, laptop, session and the rule that decided it.
 - **Stop:** block paths such as `~/.ssh` or `.env` files, using rules the security team edits in a web UI.
 - **Explain:** each block message carries an event ID, so "what happened at 3 p.m.?" takes one search.
-- **Run the fleet:** install with one command, see each laptop's version, and push signed updates with automatic rollback.
+- **Run the fleet:** install from a clone, roll out fixes over SSH, and see each laptop's build and heartbeat.
 
 ## How it works
 
@@ -102,6 +102,16 @@ An MDM or Ansible job can run the same `install.sh` line as root. Running it aga
 git -C ~/agentwatch pull && sudo sh ~/agentwatch/install.sh    # keeps the device id; the previous build stays in /opt/agentwatch/versions
 sudo sh ~/agentwatch/install.sh --uninstall                      # removes the daemon, the hook and every installed file
 ```
+
+### Track a fleet rollout
+
+Open **Fleet** in the server console. After upgrading the first laptop, copy its **Agent version** (for example, `0.0.1-88c5549`) into **Expected version**. Upgrade the rest with the same pull-and-install command over SSH. Refresh Fleet to watch the counts by build.
+
+- **ok** means the device sent a heartbeat within 15 minutes and matches the expected build, if you set one.
+- **outdated** means the device sent a recent heartbeat and reports a different build.
+- **silent** means the device has never sent a heartbeat or its last heartbeat was at least 15 minutes ago. It takes precedence over **outdated**.
+
+Clear **Expected version** to turn off the build comparison.
 
 ### Troubleshooting
 

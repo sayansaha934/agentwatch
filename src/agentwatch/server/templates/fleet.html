@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Fleet · AgentWatch{% endblock %}
+{% block content %}
+<h1>Fleet</h1>
+<form class="filters" method="post" action="/fleet">
+  <label>Expected version <input type="text" name="expected_version" value="{{ expected }}" maxlength="64" aria-describedby="version-help"></label>
+  <button type="submit">Save</button>
+</form>
+<p id="version-help" class="muted">Use the installed build label. Leave blank to clear the comparison.</p>
+{% if error %}<p class="errors" role="alert">{{ error }}</p>{% endif %}
+{% if rows %}
+<p>{% for version, count in versions %}{{ count }} on {{ version }} · {% endfor %}{{ silent }} silent</p>
+<div style="overflow-x: auto">
+  <table>
+    <thead><tr><th>Hostname</th><th>User</th><th>OS</th><th>Agent version</th><th>Policy version</th><th>Last heartbeat</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for device, status in rows %}
+      <tr>
+        <td>{{ device.hostname }}</td>
+        <td>{{ device.os_user }}</td>
+        <td>{{ device.os or "Unknown" }}</td>
+        <td>{{ device.agent_version }}</td>
+        <td>{{ device.policy_revision or "Unknown" }}</td>
+        <td>{% if device.last_seen_at %}<time class="local" datetime="{{ device.last_seen_at.isoformat() }}">{{ device.last_seen_at | utc }}</time>{% else %}Never{% endif %}</td>
+        <td{% if status == "ok" %} class="ok"{% endif %}>{{ status }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p>No devices enrolled.</p>
+{% endif %}
+{% endblock %}

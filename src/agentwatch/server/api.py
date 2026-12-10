@@ -38,15 +38,13 @@ Db = Annotated[DbSession, Depends(_db)]
 
 
 def current_device(db: Db, authorization: Annotated[str | None, Header()] = None) -> Device:
-    """The device whose key is in the Authorization header. Updates its last-seen time."""
+    """The device whose key is in the Authorization header."""
     scheme, _, key = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not key:
         raise HTTPException(401, "Missing device key", headers={"WWW-Authenticate": "Bearer"})
     device = db.scalar(select(Device).where(Device.key_hash == hash_token(key.strip())))
     if device is None:
         raise HTTPException(401, "Unknown device key", headers={"WWW-Authenticate": "Bearer"})
-    device.last_seen_at = utcnow()
-    db.commit()
     return device
 
 
@@ -68,6 +66,7 @@ class EnrollResponse(BaseModel):
 class Heartbeat(BaseModel):
     agent_version: str = Field(max_length=64)
     policy_revision: str | None = Field(default=None, max_length=64)
+    os: str | None = Field(default=None, max_length=64)  # older daemons don't send it
 
 
 @router.post("/enroll", status_code=201)
@@ -86,7 +85,6 @@ def enroll(body: EnrollRequest, db: Db) -> EnrollResponse:
         hostname=body.hostname,
         os_user=body.os_user,
         agent_version=body.agent_version,
-        last_seen_at=utcnow(),
     )
     db.add(device)
     db.commit()
@@ -184,7 +182,10 @@ async def upload_events(request: Request, device: CurrentDevice, db: Db) -> dict
 
 @router.post("/heartbeat", status_code=204)
 def heartbeat(body: Heartbeat, device: CurrentDevice, db: Db) -> Response:
+    device.last_seen_at = utcnow()
     device.agent_version = body.agent_version
     device.policy_revision = body.policy_revision
+    if body.os is not None:
+        device.os = body.os
     db.commit()
     return Response(status_code=204)

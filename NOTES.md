@@ -26,10 +26,13 @@ Until retention lands, the events table only grows. Watch the database size. Sea
 
 ## Next
 
-Cut from M4 on 2026-12-10 to keep the first version small. Until then, laptops install from a clone with `sudo sh install.sh`, and upgrade with `git pull` and the same command.
+Deferred in the M4 and M5 reviews on 2026-12-10. Laptops install from a clone with `sudo sh install.sh` and upgrade with `git pull` and the same command. The Fleet page tracks the builds each laptop reports.
 
 - **Release on a git tag:** build the wheel, export the locked requirements, and attach them with `SHA256SUMS` to a GitHub Release.
-- **Checksums and signing:** an `install.sh` attached to each release with the SHA-256 of what it downloads, then Sigstore signatures (needed by M5 self-update).
+- **Checksums and signing:** an `install.sh` attached to each release with the SHA-256 of what it downloads, then Sigstore signatures for self-update.
+- **Automatic updates:** verify signed wheels, self-test each build in its own venv, switch versions atomically, and roll back if the daemon fails its health check. Keep the last two builds. Test an upgrade followed by a rollback from a broken build.
+- **Managed rollout:** add named canary groups and show update results on the Fleet page.
+- **Release history:** add `CHANGELOG.md` and semver tags.
 - **One-line install:** `curl ... install.sh | sudo sh` from a release, with no clone.
 - **Server in Docker:** a `Dockerfile` and a `docker-compose.yml` with a volume for the SQLite file.
 - **macOS in CI:** the install test runs on Ubuntu only. macOS is tested by hand.

@@ -106,22 +106,15 @@ Done when: the security lead adds "deny read ~/.ssh/**" and "allow write ${PROJE
 
 Done when: someone who has never seen the project installs the server and 2 laptops (1 macOS, 1 Linux) from the README alone.
 
-## M5. Fleet view and updates (S4)
+## M5. Fleet visibility for SSH rollouts (S4)
 
-- [ ] Fleet page: every device with hostname, user, OS, agent version, policy version, last heartbeat, and status (ok, outdated, silent).
-- [ ] Mark a device silent when it has sent no heartbeat for 15 minutes (catches uninstalls and stopped daemons).
-- [ ] Target version setting on the server, for all devices or a named canary group.
-- [ ] Self-update in the daemon:
-  - Download the wheel from GitHub Releases and verify the signature.
-  - Build a new venv under `versions/<new>` and run its self-test.
-  - Flip the `current` symlink in one step and restart the service.
-  - Run a health check, and flip back to the old version if it fails.
-  - Keep the last 2 versions.
-- [ ] Report update results to the server, and show them on the fleet page.
-- [ ] CHANGELOG.md with semver tags.
-- [ ] Test: update from vN to vN+1, then to a deliberately broken build that must roll back.
+- [x] Fleet page with hostname, user, OS, agent version, policy version, last heartbeat, and status (ok, outdated, silent).
+- [x] Mark a device silent after 15 minutes without a heartbeat.
+- [x] Report the installed build label, including the commit for clone installs.
+- [x] Let an admin save or clear one fleet-wide expected build and see counts by reported build.
+- [x] Test the fleet view as a laptop's reported build changes and another laptop goes silent.
 
-Done when: Priya sets target version v0.2.1 and watches all 20 devices move to it on the fleet page.
+The rollout walkthrough is in the [README](README.md#track-a-fleet-rollout). The 20-laptop walkthrough remains a release check. See [Next](NOTES.md#next) for signed releases and automatic updates.
 
 ## M6. OS sandbox: close the shell gap
 
