@@ -3,7 +3,9 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 import json
 import stat
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -13,7 +15,7 @@ from sqlalchemy import Engine, text
 from agentwatch.core import eventlog
 from agentwatch.core.event import Action, Decision, Event, Mode
 from agentwatch.core.policy import Policy
-from agentwatch.daemon.agent import Agent, EnrollError, check_server_url, enroll, load_config
+from agentwatch.daemon.agent import STATUS_FILE, Agent, EnrollError, check_server_url, enroll, load_config
 from agentwatch.server.db import rotate_enroll_secret, save_policy
 
 POLICY = """\
@@ -228,3 +230,39 @@ def test_loop_checks_policy_every_30s_events_every_5s_heartbeat_every_60s(agent:
     assert [t for name, t in calls if name == "policy"] == [0, 30, 60]
     assert [t for name, t in calls if name == "heartbeat"] == [0, 60]
     assert [t for name, t in calls if name == "events"] == [float(t) for t in range(0, 61, 5)]
+
+
+# Status file for `agentwatch doctor`
+
+
+def _status(state: Path) -> dict[str, Any]:
+    return json.loads((state / STATUS_FILE).read_text())
+
+
+def test_run_writes_a_status_file_anyone_can_read(agent: Agent, engine: Engine, state: Path) -> None:
+    save_policy(engine, POLICY, author="priya", note="v1")
+    agent.run(once=True)
+    assert stat.S_IMODE((state / STATUS_FILE).stat().st_mode) == 0o644
+    status = _status(state)
+    assert status["server"] == "http://testserver"
+    assert set(status["last_ok"]) == {"policy", "events", "heartbeat"}
+    assert status["errors"] == {}
+    assert datetime.fromisoformat(status["updated_at"]) > datetime.now(UTC) - timedelta(minutes=1)
+
+
+def test_status_keeps_the_last_error_until_that_task_works_again(agent: Agent, state: Path) -> None:
+    good_client = agent.client
+    agent.client = httpx.Client(
+        base_url="http://testserver",
+        transport=httpx.MockTransport(lambda r: (_ for _ in ()).throw(httpx.ConnectError("server down"))),
+    )
+    agent.run(once=True)
+    status = _status(state)
+    assert "server down" in status["errors"]["policy"]
+    assert "policy" not in status["last_ok"]
+
+    agent.client = good_client
+    agent.run(once=True)
+    status = _status(state)
+    assert status["errors"] == {}
+    assert "policy" in status["last_ok"]

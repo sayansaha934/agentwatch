@@ -13,7 +13,7 @@
 #   3. Enrolls the laptop, unless it already is.
 #   4. Installs the Claude Code hook in the managed settings file.
 #   5. Fetches the policy once, then starts the daemon as a launchd job (macOS)
-#      or systemd service (Linux).
+#      or systemd service (Linux), and runs `agentwatch doctor`.
 #
 # Options:
 #   --server URL     control server to enroll with (needed only the first time)
@@ -44,7 +44,7 @@ while [ $# -gt 0 ]; do
     --allow-http) ALLOW_HTTP=--allow-http; shift ;;
     --uv) [ $# -ge 2 ] || die "--uv needs a path"; UV=$2; shift 2 ;;
     --uninstall) UNINSTALL=1; shift ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -224,4 +224,5 @@ fi
 "$BIN" hook install --command "$PREFIX/current/bin/agentwatch-hook"
 "$BIN" daemon --once
 start_service
-say "AgentWatch $VERSION installed."
+say "AgentWatch $VERSION installed. Checking it:"
+"$BIN" doctor || say "Some checks failed; each one prints its fix above."

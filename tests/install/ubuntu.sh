@@ -53,6 +53,7 @@ sudo AGENTWATCH_ENROLL_SECRET="$SECRET" sh install.sh --uv "$UV" --server http:/
 step "The daemon runs, the hook is installed, the policy arrived"
 systemctl is-active --quiet agentwatch || fail "service not running: $(systemctl status agentwatch --no-pager)"
 agentwatch hook status || fail "hook not installed"
+agentwatch doctor || fail "doctor found a problem after a fresh install"
 REVISION=$(python3 -c 'import json; print(json.load(open("/var/lib/agentwatch/policy.compiled.json"))["revision"])')
 [ "$REVISION" = 1 ] || fail "policy revision is $REVISION, expected 1"
 [ "$(stat -c %a "$STATE")" = 1777 ] || fail "state folder mode is $(stat -c %a "$STATE")"
@@ -85,6 +86,16 @@ NEW=$(readlink /opt/agentwatch/current)
 [ "$(device_id)" = "$FIRST_DEVICE" ] || fail "upgrade changed the device id"
 systemctl is-active --quiet agentwatch || fail "service not running after upgrade"
 agentwatch hook status | grep -q /opt/agentwatch/current/ || fail "hook doesn't point through current"
+agentwatch doctor || fail "doctor found a problem after the upgrade"
+
+step "doctor notices a stopped daemon"
+sudo systemctl stop agentwatch
+# Age the status file, as if the daemon had been stopped for a long time.
+sudo python3 -c 'import json; p = "/var/lib/agentwatch/daemon.status"; s = json.load(open(p)); s["updated_at"] = "2020-01-01T00:00:00+00:00"; json.dump(s, open(p, "w"))'
+if agentwatch doctor >"$WORK/doctor.log"; then fail "doctor passed with the daemon stopped"; fi
+cat "$WORK/doctor.log"
+grep -q "systemctl restart agentwatch" "$WORK/doctor.log" || fail "doctor didn't say how to restart the daemon"
+sudo systemctl start agentwatch
 
 step "Uninstall"
 sudo sh install.sh --uninstall
