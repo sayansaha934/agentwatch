@@ -42,11 +42,13 @@ The M4 and M5 reviews deferred these on 2026-12-10.
 
 ## Time spent
 
-| Part | Hours |
-| --- | --- |
-| Design and plan | _ |
-| Policy engine and hook (M1, M2) | _ |
-| Server, daemon and event search (M3) | _ |
-| Install, doctor and fleet (M4, M5) | _ |
-| Docs, README and testing as an end user | _ |
-| **Total** | _ |
+About 4 hours of active work, on 2026-12-10 (IST). This is measured from the build session's own log: the time between messages, counting only gaps under 15 minutes. It does not include work outside that session, such as finishing M5 (#10) and reviewing and merging PRs.
+
+| Part | Hours | When (IST) |
+| --- | --- | --- |
+| Design and plan, repository setup (M0) | 0.4 | 03:03 to 03:28 |
+| Policy engine and hook (M1, M2) | 0.9 | 03:28 to 04:23 |
+| Server, daemon and event search (M3) | 0.8 | 04:25 to 05:12 |
+| Install, doctor and fleet (M4, M5) | 0.5 | 05:14 to 05:43 |
+| Docs, README and testing as an end user | 1.2 | 08:18 to 09:30 |
+| **Total** | **3.9** | 6.5 hours from start to end, with breaks |
