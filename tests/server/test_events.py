@@ -146,3 +146,55 @@ def test_search_end_time_includes_its_whole_minute(logged_in: TestClient, engine
     _add(engine, {"path": "/at-15-30-40", "ts": T0 + timedelta(minutes=30, seconds=40)})
     assert "/at-15-30-40" in _search(logged_in, start="2026-12-10T15:00", end="2026-12-10T15:30")
     assert "/at-15-30-40" not in _search(logged_in, start="2026-12-10T15:00", end="2026-12-10T15:29")
+
+
+# Rule and decision filters, and how rows look
+
+
+def test_filter_by_decision(logged_in: TestClient, engine: Engine) -> None:
+    _add(
+        engine,
+        {"path": "/denied", "decision": "deny"},
+        {"path": "/allowed", "decision": "allow", "rule_id": None},
+    )
+    page = _search(logged_in, decision="deny")
+    assert "/denied" in page
+    assert "/allowed" not in page
+    assert '<option value="deny" selected>' in page
+    page = _search(logged_in, decision="allow")
+    assert "/allowed" in page
+    assert "/denied" not in page
+
+
+def test_filter_by_rule(logged_in: TestClient, engine: Engine) -> None:
+    _add(
+        engine, {"path": "/keys", "rule_id": "protect-keys"}, {"path": "/env", "rule_id": "protect-env-files"}
+    )
+    page = _search(logged_in, rule="protect-keys")
+    assert "/keys" in page
+    assert "/env" not in page
+    assert 'name="rule" value="protect-keys"' in page  # kept when the form is submitted again
+
+
+def test_rule_cell_links_to_that_rule(logged_in: TestClient, engine: Engine) -> None:
+    _add(engine, {"rule_id": "protect-keys"})
+    assert '<a href="/events?rule=protect-keys">protect-keys</a>' in _search(logged_in)
+
+
+def test_unknown_decision_is_refused(logged_in: TestClient) -> None:
+    response = logged_in.get("/events", params={"decision": "maybe"})
+    assert response.status_code == 422
+    assert 'class="errors"' in response.text
+
+
+def test_decision_is_a_badge_and_deny_rows_are_marked(logged_in: TestClient, engine: Engine) -> None:
+    _add(
+        engine,
+        {"path": "/denied", "decision": "deny"},
+        {"path": "/allowed", "decision": "allow", "rule_id": None},
+    )
+    page = _search(logged_in)
+    assert '<span class="badge deny">deny</span>' in page
+    assert '<span class="badge allow">allow</span>' in page
+    assert page.count('<tr class="deny">') == 1
+    assert '<td class="path">' in page
