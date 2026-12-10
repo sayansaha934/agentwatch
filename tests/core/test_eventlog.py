@@ -162,6 +162,18 @@ def test_read_from_a_rotated_out_position_starts_at_the_oldest_file(tmp_path: Pa
     assert _paths(events) == [_event(2).path, _event(3).path]
 
 
+def test_read_from_does_not_trust_a_reused_inode(tmp_path: Path) -> None:
+    # Linux reuses the inode of a deleted log file for a new one. A position into the
+    # deleted file must not resume inside the new file that got its number.
+    line = len(_event(0).to_json_line()) + 1
+    for n in (1, 2):
+        eventlog.append([_event(n)], str(tmp_path), max_bytes=line, keep=1)
+    rotated = tmp_path / f"{eventlog.LOG_NAME}.1"
+    stale = (rotated.stat().st_ino, line, "first line of a file that no longer exists")
+    events, _ = eventlog.read_from(stale, str(tmp_path))
+    assert _paths(events) == [_event(1).path, _event(2).path]
+
+
 def test_read_from_leaves_a_half_written_line_for_next_time(tmp_path: Path) -> None:
     eventlog.append([_event(1)], str(tmp_path))
     full = _event(2).to_json_line() + "\n"

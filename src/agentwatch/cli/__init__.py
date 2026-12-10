@@ -3,7 +3,7 @@
 import typer
 
 from agentwatch import __version__
-from agentwatch.cli.agent import daemon_command, enroll_command
+from agentwatch.cli.agent import daemon_command, doctor_command, enroll_command
 from agentwatch.cli.hook import hook_app
 from agentwatch.cli.log import log
 from agentwatch.cli.policy import policy_app
@@ -16,6 +16,7 @@ app.add_typer(server_app, name="server")
 app.command()(log)
 app.command("enroll")(enroll_command)
 app.command("daemon")(daemon_command)
+app.command("doctor")(doctor_command)
 
 
 @app.command()

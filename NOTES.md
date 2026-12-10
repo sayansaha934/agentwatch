@@ -23,3 +23,13 @@ These are estimates, not measurements:
 - At roughly 500 bytes a row plus indexes, that is in the region of 5 to 10 GB of SQLite for 90 days.
 
 Until retention lands, the events table only grows. Watch the database size. Search speed is to be measured on 1 million generated events in the M3 event search PR, and these estimates replaced with real numbers.
+
+## Next
+
+Cut from M4 on 2026-12-10 to keep the first version small. Until then, laptops install from a clone with `sudo sh install.sh`, and upgrade with `git pull` and the same command.
+
+- **Release on a git tag:** build the wheel, export the locked requirements, and attach them with `SHA256SUMS` to a GitHub Release.
+- **Checksums and signing:** an `install.sh` attached to each release with the SHA-256 of what it downloads, then Sigstore signatures (needed by M5 self-update).
+- **One-line install:** `curl ... install.sh | sudo sh` from a release, with no clone.
+- **Server in Docker:** a `Dockerfile` and a `docker-compose.yml` with a volume for the SQLite file.
+- **macOS in CI:** the install test runs on Ubuntu only. macOS is tested by hand.

@@ -16,6 +16,7 @@ import json
 import os
 import sys
 from collections.abc import Iterable, Iterator
+from typing import BinaryIO
 
 from agentwatch.core.event import Event
 
@@ -103,12 +104,35 @@ def _files_oldest_first(path: str) -> list[str]:
     return files
 
 
-Position = tuple[int, int]
-"""Where reading stopped: (inode of a log file, byte offset after the last whole line read).
+Position = tuple[int, int, str]
+"""Where reading stopped: (inode of a log file, byte offset after the last whole line
+read, SHA-256 of that file's first line or "" at offset 0).
 
 An inode survives rotation (the file is renamed, not copied), so a position still
-points at the right file after `events.jsonl` becomes `events.jsonl.1`.
+points at the right file after `events.jsonl` becomes `events.jsonl.1`. Linux can
+give a deleted file's inode to a new file, so the first line, which holds a unique
+event id, confirms it is the same file.
 """
+
+
+def _first_line_digest(fh: BinaryIO) -> str:
+    import hashlib  # only the daemon reads positions; keeps it off the hook's import path
+
+    here = fh.tell()
+    fh.seek(0)
+    digest = hashlib.sha256(fh.readline()).hexdigest()
+    fh.seek(here)
+    return digest
+
+
+def _same_file(path: str, offset: int, digest: str) -> bool:
+    if offset == 0:
+        return True  # nothing was read from it yet
+    try:
+        with open(path, "rb") as fh:
+            return _first_line_digest(fh) == digest
+    except FileNotFoundError:
+        return False
 
 
 def read_from(
@@ -131,7 +155,7 @@ def read_from(
     start, offset = 0, 0
     if position is not None:
         for index, (_, inode) in enumerate(files):
-            if inode == position[0]:
+            if inode == position[0] and _same_file(files[index][0], position[1], position[2]):
                 start, offset = index, position[1]
                 break
 
@@ -153,7 +177,7 @@ def read_from(
                 consumed = fh.tell()
                 with contextlib.suppress(ValueError, KeyError, TypeError):
                     events.append(Event.from_dict(json.loads(line)))
-            current = (inode, consumed)
+            current = (inode, consumed, _first_line_digest(fh) if consumed else "")
         if len(events) >= limit:
             break
         offset = 0
@@ -164,7 +188,7 @@ def save_position(position: Position, path: str) -> None:
     """Write a read position through a temporary file, so a crash never leaves half a file."""
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump({"inode": position[0], "offset": position[1]}, fh)
+        json.dump({"inode": position[0], "offset": position[1], "first_line": position[2]}, fh)
     os.replace(tmp, path)
 
 
@@ -173,7 +197,7 @@ def load_position(path: str) -> Position | None:
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-        return int(data["inode"]), int(data["offset"])
+        return int(data["inode"]), int(data["offset"]), str(data["first_line"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
