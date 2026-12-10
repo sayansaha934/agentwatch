@@ -82,3 +82,11 @@ def test_enroll_secret_is_shown_once_and_can_be_rotated(tmp_path: Path) -> None:
     rotated = runner.invoke(app, [*args, "--rotate"])
     assert rotated.exit_code == 0
     assert rotated.stdout.strip() not in ("", secret)
+
+
+def test_enroll_secret_says_how_laptops_use_it(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["server", "enroll-secret", "--db", str(tmp_path / "aw.db")])
+    assert result.exit_code == 0
+    assert "AGENTWATCH_ENROLL_SECRET" in result.stderr
+    assert "install.sh" in result.stderr
+    assert "--secret" not in result.stderr  # laptops don't pass it as a flag

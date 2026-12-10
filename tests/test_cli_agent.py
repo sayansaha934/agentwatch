@@ -5,6 +5,7 @@ from typer.testing import CliRunner
 
 from agentwatch.cli import app
 from agentwatch.core import eventlog
+from agentwatch.daemon.agent import DeviceConfig
 
 runner = CliRunner()
 
@@ -38,3 +39,18 @@ def test_daemon_without_enrolling_says_how_to_fix() -> None:
     result = runner.invoke(app, ["daemon", "--once"])
     assert result.exit_code == 1
     assert "agentwatch enroll" in result.output
+
+
+def test_enroll_success_does_not_tell_the_installer_to_start_the_daemon(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = DeviceConfig("https://aw.example.com", "dev-1", "key", allow_http=False)
+
+    def fake_enroll(*_args: object, **_kwargs: object) -> DeviceConfig:
+        return config
+
+    monkeypatch.setattr("agentwatch.cli.agent.enroll", fake_enroll)
+    result = runner.invoke(app, ["enroll", "--server", "https://aw.example.com", "--secret", "s"])
+    assert result.exit_code == 0
+    assert "Enrolled as device dev-1 with https://aw.example.com." in result.output
+    assert "Start: agentwatch daemon" not in result.output  # install.sh starts it

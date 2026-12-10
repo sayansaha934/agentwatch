@@ -35,7 +35,7 @@ def enroll_command(
         raise typer.Exit(1) from None
     if config.server.startswith("http://"):
         typer.echo(HTTP_WARNING, err=True)
-    typer.echo(f"Enrolled as device {config.device_id} with {config.server}. Start: agentwatch daemon")
+    typer.echo(f"Enrolled as device {config.device_id} with {config.server}.")
 
 
 def daemon_command(
