@@ -6,6 +6,7 @@ URL-encoded, so they are parsed with the standard library rather than adding
 """
 
 import secrets
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
 from importlib import resources
@@ -16,17 +17,21 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import Engine, delete, select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session as DbSession
 
 from agentwatch.policyfile import PolicyFileError, default_policy_text, parse_policy_text
 from agentwatch.server.api import router as api_router
 from agentwatch.server.db import check_admin_password, hash_token, save_policy
-from agentwatch.server.models import Admin, Device, Event, Policy, Session, utcnow
+from agentwatch.server.models import Admin, Device, Event, Policy, Session, Setting, utcnow
 
 SESSION_COOKIE = "agentwatch_session"
 SESSION_LIFETIME = timedelta(hours=12)
 MAX_FORM_BYTES = 1_000_000
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+EXPECTED_VERSION_KEY = "expected_agent_version"
+MAX_VERSION_LENGTH = 64
+SILENT_AFTER = timedelta(minutes=15)
 
 
 class LoginRequiredError(Exception):
@@ -278,5 +283,53 @@ def create_app(engine: Engine, *, allow_http: bool) -> FastAPI:
         if row is None:
             raise HTTPException(404, "No such event")
         return page(request, "event.html", admin=admin, event=row[0], hostname=row[1])
+
+    def fleet_page(
+        request: Request, db: DbSession, admin: Admin, *, error: str | None = None
+    ) -> HTMLResponse:
+        setting = db.get(Setting, EXPECTED_VERSION_KEY)
+        expected = setting.value if setting else ""
+        devices = db.scalars(select(Device).order_by(Device.hostname, Device.os_user, Device.id)).all()
+        cutoff = utcnow() - SILENT_AFTER
+        versions: Counter[str] = Counter()
+        rows: list[tuple[Device, str]] = []
+        silent = 0
+        for device in devices:
+            versions[device.agent_version] += 1
+            if device.last_seen_at is None or device.last_seen_at <= cutoff:
+                status = "silent"
+                silent += 1
+            elif expected and device.agent_version != expected:
+                status = "outdated"
+            else:
+                status = "ok"
+            rows.append((device, status))
+        return page(
+            request,
+            "fleet.html",
+            422 if error else 200,
+            admin=admin,
+            rows=rows,
+            expected=expected,
+            versions=sorted(versions.items()),
+            silent=silent,
+            error=error,
+        )
+
+    @app.get("/fleet", response_class=HTMLResponse)
+    def fleet(request: Request, db: Db, admin: CurrentAdmin) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return fleet_page(request, db, admin)
+
+    @app.post("/fleet")
+    async def save_expected_version(request: Request, db: Db, admin: CurrentAdmin) -> Response:  # pyright: ignore[reportUnusedFunction]
+        form = await _form(request)
+        expected = form.get("expected_version", "").strip()
+        if len(expected) > MAX_VERSION_LENGTH:
+            error = f"Expected version must be {MAX_VERSION_LENGTH} characters or fewer."
+            return fleet_page(request, db, admin, error=error)
+        statement = insert(Setting).values(key=EXPECTED_VERSION_KEY, value=expected)
+        db.execute(statement.on_conflict_do_update(index_elements=[Setting.key], set_={"value": expected}))
+        db.commit()
+        return RedirectResponse("/fleet", status_code=303)
 
     return app

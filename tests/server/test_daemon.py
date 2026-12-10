@@ -12,10 +12,20 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+from agentwatch import __version__
 from agentwatch.core import eventlog
 from agentwatch.core.event import Action, Decision, Event, Mode
 from agentwatch.core.policy import Policy
-from agentwatch.daemon.agent import STATUS_FILE, Agent, EnrollError, check_server_url, enroll, load_config
+from agentwatch.daemon.agent import (
+    STATUS_FILE,
+    Agent,
+    EnrollError,
+    check_server_url,
+    enroll,
+    installed_version,
+    load_config,
+    os_name,
+)
 from agentwatch.server.db import rotate_enroll_secret, save_policy
 
 POLICY = """\
@@ -266,3 +276,38 @@ def test_status_keeps_the_last_error_until_that_task_works_again(agent: Agent, s
     status = _status(state)
     assert status["errors"] == {}
     assert "policy" in status["last_ok"]
+
+
+# Version and OS reported to the fleet page
+
+
+def test_installed_version_is_the_install_label(tmp_path: Path) -> None:
+    build = tmp_path / "opt" / "versions" / "0.0.1-abc1234"
+    build.mkdir(parents=True)
+    (tmp_path / "opt" / "current").symlink_to("versions/0.0.1-abc1234")
+    assert installed_version(str(tmp_path / "opt" / "current")) == "0.0.1-abc1234"
+    assert installed_version(str(build)) == "0.0.1-abc1234"
+
+
+def test_installed_version_outside_an_install_is_the_package_version(tmp_path: Path) -> None:
+    assert installed_version(str(tmp_path / ".venv")) == __version__
+
+
+def test_os_name_on_linux_uses_os_release(tmp_path: Path) -> None:
+    release = tmp_path / "os-release"
+    release.write_text('NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 24.04.1 LTS"\nID=ubuntu\n')
+    assert os_name("linux", str(release)) == "Ubuntu 24.04.1 LTS"
+    assert os_name("linux", str(tmp_path / "missing"))  # falls back to the kernel name
+
+
+def test_os_name_on_macos() -> None:
+    assert os_name("darwin").startswith("macOS")
+
+
+def test_heartbeat_reports_the_install_label_and_os(agent: Agent, engine: Engine) -> None:
+    agent.version = "0.0.1-abc1234"
+    agent.heartbeat()
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT agent_version, os FROM devices")).one()
+    assert row.agent_version == "0.0.1-abc1234"
+    assert row.os

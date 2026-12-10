@@ -66,8 +66,9 @@ class Device(Base):
     os_user: Mapped[str] = mapped_column(String(255))
     agent_version: Mapped[str] = mapped_column(String(64))
     policy_revision: Mapped[str | None] = mapped_column(String(64))
+    os: Mapped[str | None] = mapped_column(String(64))  # from the heartbeat; None until the first one
     enrolled_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
-    last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # last successful heartbeat
 
 
 class Policy(Base):
@@ -114,7 +115,7 @@ class Event(Base):
 
 
 class Setting(Base):
-    """Server-wide values. Today only `enroll_secret_hash`."""
+    """Server-wide settings keyed by name."""
 
     __tablename__ = "settings"
 

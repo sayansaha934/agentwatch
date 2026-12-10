@@ -241,3 +241,32 @@ def test_heartbeat_records_version_and_policy(
         row = conn.execute(text("SELECT agent_version, policy_revision, last_seen_at FROM devices")).one()
     assert (row.agent_version, row.policy_revision) == ("0.2.0", "7")
     assert row.last_seen_at is not None
+
+
+def test_heartbeat_records_the_os_and_keeps_it_when_an_older_daemon_leaves_it_out(
+    client: TestClient, device: dict[str, str], engine: Engine
+) -> None:
+    client.post(
+        "/api/v1/heartbeat", json={"agent_version": "0.2.0", "os": "macOS 15.2"}, headers=_auth(device)
+    )
+    client.post("/api/v1/heartbeat", json={"agent_version": "0.2.0"}, headers=_auth(device))
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT os FROM devices")).scalar_one() == "macOS 15.2"
+
+
+def test_only_a_successful_heartbeat_updates_the_heartbeat_time(
+    client: TestClient, device: dict[str, str], engine: Engine
+) -> None:
+    headers = _auth(device)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT last_seen_at FROM devices")).scalar_one() is None
+    response = client.post("/api/v1/heartbeat", headers=headers, json={"agent_version": "0.2.0"})
+    assert response.status_code == 204
+    with engine.connect() as conn:
+        last_heartbeat = conn.execute(text("SELECT last_seen_at FROM devices")).scalar_one()
+    assert last_heartbeat is not None
+    assert client.get("/api/v1/policy", headers=headers).status_code == 404
+    assert client.post("/api/v1/events", headers=headers, json={"events": [_event()]}).json()["accepted"] == 1
+    assert client.post("/api/v1/heartbeat", headers=headers, json={}).status_code == 422
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT last_seen_at FROM devices")).scalar_one() == last_heartbeat

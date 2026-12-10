@@ -19,6 +19,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
+from agentwatch import __version__
 from agentwatch.core import eventlog
 from agentwatch.server.db import create_admin, make_engine, migrate, rotate_enroll_secret, save_policy
 
@@ -149,3 +150,12 @@ def test_policy_reaches_the_laptop_and_the_block_reaches_the_server(
         assert detail.status_code == 200
         assert str(home / "secrets" / "key") in detail.text
         assert "Keys are off limits." in detail.text
+
+        # S4: the lead can see the daemon's heartbeat and compare its build with the rollout target.
+        fleet = browser.get("/fleet")
+        assert fleet.status_code == 200
+        assert f"1 on {__version__}" in fleet.text
+        assert ">ok</td>" in fleet.text
+        assert ">Unknown</td>" not in fleet.text
+        assert browser.post("/fleet", data={"expected_version": "9.9.9-abcdef1"}).status_code == 303
+        assert ">outdated</td>" in browser.get("/fleet").text
