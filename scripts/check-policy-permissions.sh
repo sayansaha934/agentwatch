@@ -27,7 +27,7 @@ check() { # $1 = layout name, $2 = folder mode
   if mv -f "/tmp/aw-fake-policy.$$" "$DIR/policy.compiled.json" 2>/dev/null; then SWAP="YES (hole)"; else SWAP="no"; fi
   rm -f "/tmp/aw-fake-policy.$$"
 
-  echo "$1 (folder mode $2, policy owned by $(stat -f %Su "$DIR/policy.compiled.json" 2>/dev/null || stat -c %U "$DIR/policy.compiled.json"))"
+  echo "$1 (folder mode $2, policy owned by $(stat -c %U "$DIR/policy.compiled.json" 2>/dev/null || stat -f %Su "$DIR/policy.compiled.json"))"
   echo "  hook as $ME read the policy: $READ"
   echo "  hook as $ME wrote the log:   $LOG"
   echo "  $ME could replace the policy: $SWAP"
