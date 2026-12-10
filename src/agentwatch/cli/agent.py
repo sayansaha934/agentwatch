@@ -56,3 +56,18 @@ def daemon_command(
     if not once:
         typer.echo(f"AgentWatch daemon: {config.server}, state folder {state}", err=True)
     Agent(config, state, client).run(once=once)
+
+
+def doctor_command() -> None:
+    """Check that this laptop is protected, and print how to fix anything that isn't."""
+    from datetime import UTC, datetime
+
+    from agentwatch.daemon import doctor
+
+    checks = doctor.doctor_checks(datetime.now(UTC))
+    for check in checks:
+        typer.echo(f"{'ok  ' if check.ok else 'FAIL'}  {check.name}: {check.detail}")
+        if not check.ok and check.fix:
+            typer.echo(f"      Fix: {check.fix}")
+    if not all(check.ok for check in checks):
+        raise typer.Exit(1)

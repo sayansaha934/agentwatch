@@ -7,6 +7,8 @@ state folder:
 - `policy.compiled.json` (0644): written through a temporary file and a rename,
   so the hook never reads half a policy.
 - `ship.position` (0600): how far into the event log has been sent.
+- `daemon.status` (0644): when each task last worked and its last error, for
+  `agentwatch doctor`, which runs as the developer and can't read `device.json`.
 
 The folder itself is set to mode 1777 at enrollment: the hook, running as the
 developer, must create its log there, and the sticky bit stops it from replacing
@@ -22,6 +24,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 import httpx
@@ -32,6 +35,7 @@ from agentwatch.core.policy import Policy
 
 DEVICE_FILE = "device.json"
 POSITION_FILE = "ship.position"
+STATUS_FILE = "daemon.status"
 POLICY_INTERVAL = 30.0
 EVENTS_INTERVAL = 5.0
 HEARTBEAT_INTERVAL = 60.0
@@ -159,6 +163,17 @@ class Agent:
         self.state_dir = state_dir
         self.client = client
         self.position_path = os.path.join(state_dir, POSITION_FILE)
+        self.last_ok: dict[str, str] = {}
+        self.errors: dict[str, str] = {}
+
+    def write_status(self) -> None:
+        status = {
+            "server": self.config.server,
+            "updated_at": datetime.now(UTC).isoformat(),
+            "last_ok": self.last_ok,
+            "errors": self.errors,
+        }
+        _write_private(os.path.join(self.state_dir, STATUS_FILE), json.dumps(status, indent=2), 0o644)
 
     def _policy_revision(self) -> str | None:
         try:
@@ -225,6 +240,14 @@ class Agent:
                     task()
                 except (httpx.HTTPError, OSError, ValueError) as exc:
                     sys.stderr.write(f"agentwatch daemon: {name} failed: {exc}\n")
+                    self.errors[name] = str(exc) or type(exc).__name__
+                else:
+                    self.last_ok[name] = datetime.now(UTC).isoformat()
+                    self.errors.pop(name, None)
+            try:
+                self.write_status()
+            except OSError as exc:
+                sys.stderr.write(f"agentwatch daemon: could not write {STATUS_FILE}: {exc}\n")
             if once:
                 return
             sleep(max(0.5, min(due.values()) - clock()))
