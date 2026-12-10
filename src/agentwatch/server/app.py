@@ -253,9 +253,13 @@ def create_app(engine: Engine, *, allow_http: bool) -> FastAPI:
         start: str = "",
         end: str = "",
         tz: str = "",
+        rule: str = "",
+        decision: str = "",
     ) -> HTMLResponse:
-        form = {"user": user.strip(), "start": start, "end": end}
+        form = {"user": user.strip(), "start": start, "end": end, "rule": rule.strip(), "decision": decision}
         try:
+            if decision not in ("", "allow", "deny"):
+                raise ValueError(f"Decision must be allow or deny, not {decision!r}")
             offset = _browser_offset(tz)
             since, until = _local_time(start, offset), _local_time(end, offset)
         except ValueError as exc:
@@ -263,6 +267,10 @@ def create_app(engine: Engine, *, allow_http: bool) -> FastAPI:
         query = select(Event, Device.hostname).join(Device, Device.id == Event.device_id)
         if form["user"]:
             query = query.where(Event.user == form["user"])
+        if form["rule"]:
+            query = query.where(Event.rule_id == form["rule"])
+        if decision:
+            query = query.where(Event.decision == decision)
         if since is not None:
             query = query.where(Event.ts >= since)
         if until is not None:
