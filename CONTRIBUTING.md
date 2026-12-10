@@ -31,7 +31,7 @@ Thanks for helping. This guide covers setup, the rules every change follows, and
 
 ## Adding support for a new agent
 
-A guide will be added in `docs/adding-an-agent.md` (milestone M7). Until then, open an issue first so we can agree on the approach.
+Follow [docs/adding-an-agent.md](docs/adding-an-agent.md). It covers the adapter interface, fixtures, tests, hook installation and CI. Open an issue first so we can agree on the approach.
 
 ## Pull requests
 

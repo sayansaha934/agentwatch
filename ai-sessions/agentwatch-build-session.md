@@ -1177,7 +1177,7 @@ Before 1.0, only the latest release gets security fixes.
 <details><summary>Output</summary>
 
 ```
-PreToolUse:Bash hook error: ["~/Documents/ultron_backend/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-dotenv': Shell command touches .env secrets. Do not try another way to access this. Ask the user to request an exception.
+PreToolUse:Bash hook error: ["~/project/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-dotenv': Shell command touches .env secrets. Do not try another way to access this. Ask the user to request an exception.
 ```
 
 </details>
@@ -3859,7 +3859,7 @@ echo "--- broken file"; printf 'format: 1\nmode: enforce\ndefault: allow\nrules:
 <details><summary>Output</summary>
 
 ```
-PreToolUse:Bash hook error: ["~/Documents/ultron_backend/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
+PreToolUse:Bash hook error: ["~/project/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
 ```
 
 </details>
@@ -4285,7 +4285,7 @@ sed -n '/## M1/,/## M2/p' TODO.md
 <details><summary>Output</summary>
 
 ```
-PreToolUse:Bash hook error: ["~/Documents/ultron_backend/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-aws': Shell command touches the AWS credentials folder. Do not try another way to access this. Ask the user to request an exception.
+PreToolUse:Bash hook error: ["~/project/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-aws': Shell command touches the AWS credentials folder. Do not try another way to access this. Ask the user to request an exception.
 ```
 
 </details>
@@ -4885,7 +4885,7 @@ uv run pytest -q tests/core 2>&1 | tail -6
 <details><summary>Output</summary>
 
 ```
-PreToolUse:Bash hook error: ["~/Documents/ultron_backend/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
+PreToolUse:Bash hook error: ["~/project/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
 ```
 
 </details>
@@ -5653,7 +5653,7 @@ uv run pytest -q tests/core/test_policy.py 2>&1 | tail -1
 <details><summary>Output</summary>
 
 ```
-PreToolUse:Bash hook error: ["~/Documents/ultron_backend/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-dotenv': Shell command touches .env secrets. Do not try another way to access this. Ask the user to request an exception.
+PreToolUse:Bash hook error: ["~/project/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-dotenv': Shell command touches .env secrets. Do not try another way to access this. Ask the user to request an exception.
 ```
 
 </details>
@@ -6135,7 +6135,7 @@ sed -n 40,60p tests/core/test_policy.py; uv run pytest -q tests/core/test_policy
 <details><summary>Output</summary>
 
 ```
-PreToolUse:Bash hook error: ["~/Documents/ultron_backend/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
+PreToolUse:Bash hook error: ["~/project/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
 ```
 
 </details>
@@ -8585,7 +8585,7 @@ git diff --stat docs/ARCHITECTURE.md
 <details><summary>Output</summary>
 
 ```
-PreToolUse:Bash hook error: ["~/Documents/ultron_backend/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
+PreToolUse:Bash hook error: ["~/project/.venv/bin/python3" "~/Downloads/agentwatch/hook/agentwatch_hook.py"]: [AgentWatch] Blocked by security policy 'bash-ssh': Shell command touches SSH keys. Do not try another way to access this. Ask the user to request an exception.
 ```
 
 </details>
